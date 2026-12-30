@@ -10,6 +10,10 @@
     "directory": "packages/headless-components"
   },
   "exports": {
+    "./edit-in-place": {
+      "types": "./dist/edit-in-place/edit-in-place.d.ts",
+      "default": "./dist/edit-in-place/edit-in-place.js"
+    },
     "./email-input": {
       "types": "./dist/email-input/email-input.d.ts",
       "default": "./dist/email-input/email-input.js"
@@ -22,7 +26,12 @@
       "types": "./dist/menu/menu.d.ts",
       "default": "./dist/menu/menu.js"
     },
-    "./menu.css": "./dist/menu/menu.css"
+    "./menu.css": "./dist/menu/menu.css",
+    "./message-at-control": {
+      "types": "./dist/message-at-control/message-at-control.d.ts",
+      "default": "./dist/message-at-control/message-at-control.js"
+    },
+    "./message-at-control.css": "./dist/message-at-control/message-at-control.css"
   },
   "files": [
     "dist",
@@ -33,7 +42,7 @@
     "access": "restricted"
   },
   "scripts": {
-    "build": "tsc --project tsconfig.build.json && cp src/menu/menu.css dist/menu/",
+    "build": "tsc --project tsconfig.build.json && cp src/menu/menu.css dist/menu/ && cp src/message-at-control/message-at-control.css dist/message-at-control/",
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
     "type-check": "tsc",

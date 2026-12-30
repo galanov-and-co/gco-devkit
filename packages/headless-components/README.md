@@ -4,11 +4,13 @@ Components that only behave: keyboard, focus, touch, right-to-left and what a sc
 colours, spacing or text, so any UI library or plain CSS can style them. Each component is its own import, so a page
 loads only what it uses.
 
-| Component   | Import                                            | Use it for                                          | Compressed |
-| ----------- | ------------------------------------------------- | --------------------------------------------------- | ---------- |
-| Menu        | `@galanov-and-co/headless-components/menu`        | A list of actions, with or without submenus         | 1.5 KB     |
-| Form errors | `@galanov-and-co/headless-components/form-errors` | Each field's own message when a form has mistakes   | 0.7 KB     |
-| Email input | `@galanov-and-co/headless-components/email-input` | An email address in small letters while people type | 0.4 KB     |
+| Component            | Import                                                   | Use it for                                            | Compressed |
+| -------------------- | -------------------------------------------------------- | ----------------------------------------------------- | ---------- |
+| Menu                 | `@galanov-and-co/headless-components/menu`               | A list of actions, with or without submenus           | 1.5 KB     |
+| Form errors          | `@galanov-and-co/headless-components/form-errors`        | Each field's own message when a form has mistakes     | 0.7 KB     |
+| Email input          | `@galanov-and-co/headless-components/email-input`        | An email address in small letters while people type   | 0.4 KB     |
+| Edit in place        | `@galanov-and-co/headless-components/edit-in-place`      | One small value that people change where it stands    | 1.1 KB     |
+| Message at a control | `@galanov-and-co/headless-components/message-at-control` | What came of an action, at the button that started it | 0.3 KB     |
 
 ## Menu
 
@@ -106,6 +108,71 @@ attachEmailInput(document.querySelector('[inputmode="email"]')!);
   cursor stays in its place.
 - It needs `type="text"`: in `type="email"` a script can't move the cursor. Check the address with a `pattern`, such as
   `[^@\s]+@[^@\s]+\.[^@\s]+`.
+
+## Edit in place
+
+One small value that people change where it stands, such as a name or a note. For values that belong together, or a change
+with consequences, use a form with a button.
+
+```html
+<span id="name">
+  <button type="button"><span data-value>Acme</span></button>
+  <input hidden value="Acme" aria-label="Name" required data-error="Enter a name." />
+  <span hidden role="alert"></span>
+</span>
+```
+
+```ts
+import { attachEditInPlace } from '@galanov-and-co/headless-components/edit-in-place';
+
+const name = attachEditInPlace(document.querySelector('#name')!, {
+  save: async (value) =>
+    (await rename(value)) ? undefined : 'This name is taken. Try another one.',
+});
+```
+
+- Enter or a click elsewhere saves, Escape goes back. Neither sends a form around it nor closes a dialog. Going to another
+  window saves nothing.
+- `save` gets the new value without extra spaces or line breaks, only when it changed and the browser's rules for the field
+  allow it. It returns nothing when the value is saved, or a text that says what to do: the field then stays open with what
+  people typed.
+- It returns `false` when the value doesn't count yet, such as an email address that has to be confirmed first. The old
+  value stays until you call `name.set(value)`.
+- When people leave with a click on a link, `save` runs while the page goes away: send the value with
+  `fetch(…, { keepalive: true })`.
+- While `save` runs, the field stays open and can't be changed. The element around it has `aria-busy="true"`.
+- `data-error` says what to do about a mistake that the browser finds. `data-empty` on `[data-value]` is what an empty value
+  says, such as "Add a note".
+- The button gets the focus back, unless people clicked elsewhere.
+- To style: `[data-saved]` for two seconds after a change is saved, `[data-is-empty]` on an empty value, and `[data-rest]`
+  on the element around it right after closing: `still` until the mouse moves, then `moved` until the next key. With it, hide
+  the signs of hover and focus on a value that people have just finished.
+
+## Message at a control
+
+What came of an action, over the page and at the button that started it, when the word on the button doesn't say enough.
+
+```html
+<button type="button">Save</button>
+<div popover role="alert" data-message-at-control>
+  Not saved. <button type="button">Try again</button>
+</div>
+```
+
+```ts
+import { attachMessageAtControl } from '@galanov-and-co/headless-components/message-at-control';
+import '@galanov-and-co/headless-components/message-at-control.css';
+
+attachMessageAtControl(message);
+// When there is something to say:
+message.showPopover({ source: button });
+```
+
+- It goes with the next click anywhere and with Escape: no close button, no timer. A button in it still does its work, which may open it again.
+- It opens under its button, or above where there is no room. When the button is out of sight, or in a browser without CSS
+  anchor positioning, it stands at the bottom of the window.
+- Set its distance from the window's edge with `--message-edge` and from the button with `--message-gap`. For the cascade
+  layer of the styles, see the menu.
 
 ## Develop
 
