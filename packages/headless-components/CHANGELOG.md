@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/galanov-and-co/gco-devkit/compare/headless-components-v0.4.0...headless-components-v0.4.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **headless-components:** show one message for a group of radio buttons ([#2292](https://github.com/galanov-and-co/gco-devkit/issues/2292)) ([cbf4a97](https://github.com/galanov-and-co/gco-devkit/commit/cbf4a97de57ad48773d7cedd29d0e7ec16a3c9e7))
+
 ## [0.4.0](https://github.com/galanov-and-co/gco-devkit/compare/headless-components-v0.3.0...headless-components-v0.4.0) (2026-12-30)
 
 
