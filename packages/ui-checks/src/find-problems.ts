@@ -362,7 +362,7 @@ function measure({
     return false;
   };
   for (const element of root.querySelectorAll<HTMLElement>(controls)) {
-    if (!isSeen(element)) continue;
+    if (!isSeen(element) || element.closest('[inert]')) continue;
     const { width, height } = element.getBoundingClientRect();
     if (width <= 1 || height <= 1 || (width > target - 0.5 && height > target - 0.5)) continue;
     if (isInSentence(element)) continue;
