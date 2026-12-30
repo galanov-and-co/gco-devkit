@@ -18,6 +18,8 @@ interface Options {
  * - `aria-errormessage` with the id of the element for the message, which is `hidden`
  * - `data-error` with the message: what to do, such as "Enter a name."
  *
+ * Radio buttons have one message for all of them: put both on a group around them, `<fieldset role="radiogroup">`.
+ *
  * A mistake that only the server can find is sent with the page: the message without `hidden`, and `aria-invalid="true"`
  * and `aria-describedby` on the field.
  */
@@ -60,6 +62,19 @@ export const FromTheServer: Story = {
     form: `
 <p><label for="name">Name</label> <input id="name" name="name" required value="acme" aria-errormessage="name-error" data-error="Enter a name." aria-invalid="true" aria-describedby="name-error" /></p>
 <p id="name-error">This name is taken. Try another one.</p>
+${buttons}`,
+  },
+};
+
+export const RadioButtons: Story = {
+  args: {
+    form: `
+<fieldset role="radiogroup" aria-errormessage="who-error" data-error="Choose one of the two.">
+<legend>Who can sign up?</legend>
+<label><input type="radio" name="who" value="all" required /> Anyone</label>
+<label><input type="radio" name="who" value="invited" required /> Invited people</label>
+<p id="who-error" hidden></p>
+</fieldset>
 ${buttons}`,
   },
 };
