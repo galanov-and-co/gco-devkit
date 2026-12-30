@@ -10,6 +10,14 @@
     "directory": "packages/headless-components"
   },
   "exports": {
+    "./email-input": {
+      "types": "./dist/email-input/email-input.d.ts",
+      "default": "./dist/email-input/email-input.js"
+    },
+    "./form-errors": {
+      "types": "./dist/form-errors/form-errors.d.ts",
+      "default": "./dist/form-errors/form-errors.js"
+    },
     "./menu": {
       "types": "./dist/menu/menu.d.ts",
       "default": "./dist/menu/menu.js"

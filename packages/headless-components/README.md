@@ -4,9 +4,11 @@ Components that only behave: keyboard, focus, touch, right-to-left and what a sc
 colours, spacing or text, so any UI library or plain CSS can style them. Each component is its own import, so a page
 loads only what it uses.
 
-| Component | Import                                     | Use it for                                  | Compressed |
-| --------- | ------------------------------------------ | ------------------------------------------- | ---------- |
-| Menu      | `@galanov-and-co/headless-components/menu` | A list of actions, with or without submenus | 1.5 KB     |
+| Component   | Import                                            | Use it for                                          | Compressed |
+| ----------- | ------------------------------------------------- | --------------------------------------------------- | ---------- |
+| Menu        | `@galanov-and-co/headless-components/menu`        | A list of actions, with or without submenus         | 1.5 KB     |
+| Form errors | `@galanov-and-co/headless-components/form-errors` | Each field's own message when a form has mistakes   | 0.7 KB     |
+| Email input | `@galanov-and-co/headless-components/email-input` | An email address in small letters while people type | 0.4 KB     |
 
 ## Menu
 
@@ -50,6 +52,58 @@ declare `headless` first.
 
 A browser without CSS anchor positioning (Firefox before 147) doesn't place the menu beside its button; everything else
 works.
+
+## Form errors
+
+The browser checks the fields, by its own rules such as `required`, `pattern` or `type="url"`. Write each field's message
+in `data-error` and give it a hidden place:
+
+```html
+<form>
+  <label for="name">Name</label>
+  <input id="name" name="name" required aria-errormessage="name-error" data-error="Enter a name." />
+  <p id="name-error" hidden></p>
+  <button>Save</button>
+  <button formnovalidate>Cancel</button>
+</form>
+```
+
+```ts
+import { attachFormErrors } from '@galanov-and-co/headless-components/form-errors';
+
+attachFormErrors(document.querySelector('form')!);
+```
+
+- When people send the form, every field with a mistake shows its message, and the focus goes to the first one. Your own
+  `submit` listeners run only for a form without mistakes.
+- A message goes away once the browser finds nothing wrong with the field, and all of them when the form is reset.
+- Style a field with a mistake with `[aria-invalid='true']`.
+- For a mistake that only the server can find, send the page with the message shown: text in the message and no `hidden`,
+  and on the field `aria-invalid="true"` and `aria-describedby` with the message's id.
+- A field without `aria-errormessage` still gets the browser's own bubble. So does every field before the script has come.
+
+## Email input
+
+```html
+<input
+  type="text"
+  inputmode="email"
+  autocomplete="email"
+  autocapitalize="none"
+  spellcheck="false"
+/>
+```
+
+```ts
+import { attachEmailInput } from '@galanov-and-co/headless-components/email-input';
+
+attachEmailInput(document.querySelector('[inputmode="email"]')!);
+```
+
+- Capital letters become small and spaces go away while people type, paste or let the browser fill the field in. The
+  cursor stays in its place.
+- It needs `type="text"`: in `type="email"` a script can't move the cursor. Check the address with a `pattern`, such as
+  `[^@\s]+@[^@\s]+\.[^@\s]+`.
 
 ## Develop
 
