@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/headless-components",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "Behaviour of UI components without a look: keyboard, focus, touch and right-to-left, to style in your own UI library",
   "license": "Apache-2.0",

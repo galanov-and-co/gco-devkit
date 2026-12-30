@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/galanov-and-co/gco-devkit/compare/headless-components-v0.3.0...headless-components-v0.4.0) (2026-12-30)
+
+
+### Features
+
+* **headless-components:** add form errors and the email input ([#2287](https://github.com/galanov-and-co/gco-devkit/issues/2287)) ([6362a57](https://github.com/galanov-and-co/gco-devkit/commit/6362a57388f1b81335c332e0665c6301c0111a34))
+
 ## [0.3.0](https://github.com/galanov-and-co/gco-devkit/compare/headless-components-v0.2.0...headless-components-v0.3.0) (2026-12-28)
 
 
