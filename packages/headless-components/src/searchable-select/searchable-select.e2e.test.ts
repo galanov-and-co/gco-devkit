@@ -153,7 +153,7 @@ test('the mouse and the keyboard share one highlight', async ({ page }) => {
   });
   await button(page).click();
   // WebKit reports the resting mouse a moment later.
-  await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)));
   await expect(highlighted(page)).toHaveText('Seoul');
   await option(page, 'Sydney').hover();
   await expect(highlighted(page)).toHaveText(['Sydney']);
