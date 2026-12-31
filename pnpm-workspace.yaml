@@ -43,13 +43,19 @@ overrides:
   "@eslint/config-array>minimatch": "^11.0.10"
   "@typescript-eslint/typescript-estree>minimatch": "^11.0.10"
   "@expo/fingerprint>minimatch": "^11.0.10"
-  # GHSA-37g9-w4hg-h9qr (ws, unbounded automatic pong responses; fixed in 8.23.0 and 7.5.14).
-  # miniflare 5.20261127.1-beta (under wrangler, @cloudflare/vitest-plugin and
+  # ws: GHSA-37g9-w4hg-h9qr, GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w, GHSA-rx28-c24h-x234 and
+  # GHSA-w7p6-25gg-jppr (a peer can exhaust memory or stop the process; all fixed in 8.23.4 and
+  # 7.5.16). miniflare 5.20261127.1-beta (under wrangler, @cloudflare/vitest-plugin and
   # packages/agent-pi) pins ws 8.21.0 exactly, so no in-range update reaches the fix;
   # every other ws 7 and 8 copy took it in range. RETIRE when every
-  # miniflare in the tree declares ws >= 8.23.0 (`pnpm why -r ws` shows no 8.x below it
+  # miniflare in the tree declares ws >= 8.23.4 (`pnpm why -r ws` shows no 8.x below it
   # without this line).
-  "ws@8": "^8.23.0"
+  "ws@8": "^8.23.4"
+  # js-yaml: GHSA-2xrw-5p2q-h55j (a crafted document exhausts the parser; fixed in 4.3.3).
+  # orval 8 (packages/openapi-toolkit) pins js-yaml 4.3.2 exactly, up to 8.57.0. RETIRE when
+  # the orval in the tree declares js-yaml >= 4.3.3 (`pnpm why -r js-yaml` shows no 4.x below
+  # it without this line).
+  "orval>js-yaml": "^4.3.3"
   # domutils: GHSA-67qx-9g9r-35qr, GHSA-42h4-gpjh-8xhf, GHSA-qx47-vpjg-465w, GHSA-pvqx-4ghw-x6gp,
   # GHSA-5pwf-qwq7-cwxj and GHSA-f3vc-4w2g-4762 (CPU or stack exhaustion on nested documents, up
   # to 4.0.2; fixed in 4.1.0). htmlparser2 9 (under config-stylelint's postcss-html 2)
