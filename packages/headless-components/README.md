@@ -11,7 +11,7 @@ loads only what it uses.
 | Email input          | `@galanov-and-co/headless-components/email-input`        | An email address in small letters while people type   | 0.4 KB     |
 | Edit in place        | `@galanov-and-co/headless-components/edit-in-place`      | One small value that people change where it stands    | 1.1 KB     |
 | Message at a control | `@galanov-and-co/headless-components/message-at-control` | What came of an action, at the button that started it | 0.3 KB     |
-| Searchable select    | `@galanov-and-co/headless-components/searchable-select`  | One value from a list too long to read through        | 2.4 KB     |
+| Searchable select    | `@galanov-and-co/headless-components/searchable-select`  | One value from a list too long to read through        | 2.6 KB     |
 
 ## Menu
 
