@@ -48,12 +48,80 @@ test('typing finds without accents and in any order, and Enter takes the first m
   await button(page).click();
   await search(page).fill('paulo sao');
   await expect(page.getByRole('option')).toHaveText(['São Paulo']);
+  await search(page).fill('da nang');
+  await expect(page.getByRole('option')).toHaveText(['Đà Nẵng']);
   await search(page).fill('BO');
   await expect(highlighted(page)).toHaveText('Bogotá');
   await page.keyboard.press('Enter');
   await expect(popup(page)).toBeHidden();
   await expect(button(page)).toHaveText('Bogotá');
   await expect(button(page)).toBeFocused();
+});
+
+test.describe('in Turkish', () => {
+  test.use({ locale: 'tr-TR' });
+
+  test('finds names with an I, with and without its dot', async ({ page }) => {
+    await button(page).click();
+    for (const text of ['istanbul', 'İstanbul', 'ISTANBUL', 'ıstanbul']) {
+      await search(page).fill(text);
+      await expect(page.getByRole('option')).toHaveText(['İstanbul']);
+    }
+  });
+});
+
+test('keys that move the text cursor leave the highlight', async ({ page }) => {
+  await button(page).click();
+  await expect(search(page)).toBeFocused();
+  await page.keyboard.type('bo');
+  for (const key of ['Home', 'End', 'ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp']) {
+    await page.keyboard.press(key);
+    await expect(highlighted(page)).toHaveText('Bogotá');
+  }
+  await page.keyboard.press('Enter');
+  await expect(button(page)).toHaveText('Bogotá');
+});
+
+test('leaves the keys of an unfinished word to the input method', async ({ page }) => {
+  await button(page).click();
+  await search(page).evaluate((input: HTMLInputElement) => {
+    const send = (event: Event) => input.dispatchEvent(event);
+    const press = (key: string, init: KeyboardEventInit) =>
+      send(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
+    send(new CompositionEvent('compositionstart', { bubbles: true }));
+    input.value = 'bo';
+    send(new InputEvent('input', { bubbles: true, isComposing: true }));
+    for (const key of ['Escape', 'Tab', 'Enter']) press(key, { isComposing: true });
+    send(new CompositionEvent('compositionend', { bubbles: true, data: 'bo' }));
+    press('Enter', { keyCode: 229 }); // Safari
+  });
+  await expect(popup(page)).toBeVisible();
+  await expect(highlighted(page)).toHaveText('Bogotá');
+  await page.keyboard.press('Enter');
+  await expect(button(page)).toHaveText('Bogotá');
+});
+
+test('the keyboard works after a click beside the options', async ({ page }) => {
+  const clickBeside = async () => {
+    await button(page).click();
+    await expect(search(page)).toBeFocused();
+    await popup(page).evaluate((element) => {
+      element.focus();
+    });
+  };
+  await clickBeside();
+  await page.keyboard.press('ArrowDown');
+  await expect(highlighted(page)).toHaveText('Sydney');
+  await expect(search(page)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await clickBeside();
+  await page.keyboard.type('osl');
+  await expect(search(page)).toHaveValue('osl');
+  await popup(page).evaluate((element) => {
+    element.focus();
+  });
+  await page.keyboard.press('Enter');
+  await expect(button(page)).toHaveText('Oslo');
 });
 
 test('typing on the button starts the search', async ({ page }) => {
@@ -73,7 +141,7 @@ test('says when nothing matches, and starts afresh the next time', async ({ page
   await page.keyboard.press('Escape');
   await button(page).click();
   await expect(search(page)).toHaveValue('');
-  await expect(page.getByRole('option')).toHaveCount(20);
+  await expect(page.getByRole('option')).toHaveCount(22);
   await expect(page.getByRole('status')).toHaveText('');
 });
 
@@ -162,4 +230,44 @@ test('takes options that come only when it opens, and many', async ({ page, open
   await expect(highlighted(page)).toBeInViewport({ ratio: 1 });
   await search(page).fill('role 499');
   await expect(highlighted(page)).toHaveText('Role 499');
+});
+
+test('options that come while it is open are searched too, and the highlight stays', async ({
+  page,
+}) => {
+  await button(page).click();
+  await expect(search(page)).toBeFocused();
+  await page.keyboard.type('lo');
+  await expect(highlighted(page)).toHaveText('London');
+  await page.keyboard.press('ArrowDown');
+  await expect(highlighted(page)).toHaveText('Oslo');
+  await popup(page)
+    .getByRole('listbox')
+    .evaluate((list) => {
+      for (const name of ['Rome', 'Barcelona']) {
+        list.insertAdjacentHTML('afterbegin', `<li role="option">${name}</li>`);
+      }
+      // As a page does that counts them.
+      for (const [at, option] of [...list.children].entries()) option.id = `city-${at}`;
+    });
+  await expect(page.getByRole('option')).toHaveText(['Barcelona', 'London', 'Oslo', 'São Paulo']);
+  await expect(highlighted(page)).toHaveText(['Oslo']);
+  const id = (await highlighted(page).getAttribute('id')) ?? '';
+  await expect(search(page)).toHaveAttribute('aria-activedescendant', id);
+});
+
+test('works when people opened it before the script was there', async ({ page, openStory }) => {
+  await page.addInitScript(() => {
+    new MutationObserver((_, observer) => {
+      const list = document.getElementById('cities');
+      if (!list) return;
+      observer.disconnect();
+      list.showPopover();
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await openStory('searchable-select--cities');
+  await expect(button(page)).toHaveAttribute('aria-expanded', 'true');
+  await expect(highlighted(page)).toHaveText('Seoul');
+  await option(page, 'Tokyo').click();
+  await expect(button(page)).toHaveText('Tokyo');
 });

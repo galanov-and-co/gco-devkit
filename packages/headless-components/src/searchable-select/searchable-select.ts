@@ -32,6 +32,8 @@ export function attachSearchableSelect(
     );
   }
   done.add(button);
+  // Its own would be one of 10,000 random ones: too few for a table with a list in every row.
+  list.id ||= `${popup.id}-options`;
   const status = popup.querySelector<HTMLElement>('[role=status]');
   const combobox = new Combobox(search, list, { tabInsertsSuggestions: false });
   button.setAttribute('aria-haspopup', 'dialog');
@@ -46,13 +48,26 @@ export function attachSearchableSelect(
 
   const filter = () => {
     const words = plain(search.value).split(/\s+/);
-    let found = false;
-    for (const option of list.querySelectorAll<HTMLElement>('[role=option]')) {
+    const options = [...list.querySelectorAll<HTMLElement>('[role=option]')];
+    for (const option of options) {
       const text = plain(option.textContent);
       option.hidden = !words.every((word) => text.includes(word));
-      found ||= !option.hidden;
     }
-    if (status) status.textContent = found ? '' : (status.dataset['nothing'] ?? '');
+    const nothing = options.length > 0 && options.every(({ hidden }) => hidden);
+    if (status) status.textContent = nothing ? (status.dataset['nothing'] ?? '') : '';
+  };
+
+  /** Shows what matches and highlights the first of it, or the chosen option while the search is empty. */
+  const start = () => {
+    filter();
+    combobox.clearSelection();
+    list.scrollTop = 0;
+    const chosen = list.querySelector<HTMLElement>(CHOSEN);
+    if (search.value.trim()) combobox.navigate(1);
+    else if (chosen) {
+      highlight(chosen);
+      chosen.scrollIntoView({ block: 'nearest' });
+    }
   };
 
   /** A finger would only cover half of the list with its keyboard. */
@@ -78,12 +93,7 @@ export function attachSearchableSelect(
     requestAnimationFrame(() => {
       // Closed again, or already in use.
       if (!popup.matches(':popover-open') || search.value) return;
-      filter();
-      const chosen = list.querySelector<HTMLElement>(CHOSEN);
-      if (chosen) {
-        highlight(chosen);
-        chosen.scrollIntoView({ block: 'nearest' });
-      }
+      start();
       open();
     });
   });
@@ -94,33 +104,58 @@ export function attachSearchableSelect(
     const { key } = event;
     if (key === 'ArrowDown' || key === 'ArrowUp') event.preventDefault();
     // Not prevented: the browser writes the letter into the search.
-    else if ([...key].length > 1 || key === ' ' || event.ctrlKey || event.metaKey || event.altKey)
-      return;
+    else if (key === ' ' || !isLetter(event)) return;
     open();
   });
 
   // On the popover, so after the combobox's own listeners. Nothing of the search reaches a form around it.
   popup.addEventListener('input', (event) => {
     event.stopPropagation();
-    filter();
-    combobox.clearSelection();
-    list.scrollTop = 0;
-    if (search.value.trim()) combobox.navigate(1);
+    start();
   });
   popup.addEventListener('change', (event) => {
     event.stopPropagation();
   });
-  popup.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') event.preventDefault();
-    // Not prevented: the browser moves on from the button.
-    else if (event.key === 'Tab') close();
-    else if (event.key === 'Escape') {
-      // Neither empties the search first nor closes a dialog around it.
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-    }
-  });
+  // The combobox takes its highlight away when a word composed of several keys is done.
+  popup.addEventListener('compositionend', start);
+
+  // Before the combobox's own listener, which takes the highlight away at every key it doesn't know.
+  popup.addEventListener(
+    'keydown',
+    (event) => {
+      const { key, target } = event;
+      const takes = key === 'ArrowDown' || key === 'ArrowUp' || key === 'Enter';
+      // The key belongs to the word being composed. Safari sends the last one, with this code, after its end.
+      if (event.isComposing || event.keyCode === 229) event.stopPropagation();
+      // Not prevented: the browser moves on from the button.
+      else if (key === 'Tab') close();
+      else if (key === 'Escape') {
+        // Neither empties the search first nor closes a dialog around it.
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      } else if (target === search) {
+        if (key === 'Enter') event.preventDefault();
+        else if (!takes && !event.ctrlKey) event.stopPropagation();
+      } else if (takes || isLetter(event)) {
+        // The focus was on the list, after a tap or a click beside the options.
+        search.focus({ preventScroll: true });
+        if (!takes) return;
+        event.preventDefault();
+        search.dispatchEvent(new KeyboardEvent('keydown', { key }));
+      }
+    },
+    { capture: true },
+  );
+
+  // Options that come, go or move while it is open.
+  new MutationObserver(() => {
+    if (!popup.matches(':popover-open')) return;
+    const now = list.querySelector<HTMLElement>('[role=option][aria-selected=true]');
+    filter();
+    if (now && !now.hidden) highlight(now);
+    else start();
+  }).observe(list, { childList: true });
 
   let from = { x: 0, y: 0 };
   list.addEventListener('pointermove', ({ pointerType, clientX: x, clientY: y, target }) => {
@@ -136,6 +171,12 @@ export function attachSearchableSelect(
     close();
     if (!option.matches(CHOSEN)) onpick(option);
   });
+
+  // Opened before this script was there: once more, now with everything.
+  if (popup.matches(':popover-open')) {
+    popup.hidePopover();
+    open();
+  }
 }
 
 /** The buttons that have their list. */
@@ -143,10 +184,17 @@ const done = new WeakSet<HTMLElement>();
 
 const CHOSEN = '[role=option][aria-current=true]';
 
-/** Small letters without accents, so that "sao" finds "São". */
+const isLetter = ({ key, ctrlKey, metaKey, altKey }: KeyboardEvent) =>
+  [...key].length === 1 && !ctrlKey && !metaKey && !altKey;
+
+/** Small letters without accents, so that "sao" finds "São". The same in every language of the browser. */
 const plain = (text: string) =>
   text
     .normalize('NFD')
     .replaceAll(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase()
+    .toLowerCase()
+    .replaceAll(/[đıłø]/g, (letter) => WHOLE[letter] ?? letter)
     .trim();
+
+/** Letters whose stroke or missing dot is no accent for `normalize`. */
+const WHOLE: Record<string, string> = { đ: 'd', ı: 'i', ł: 'l', ø: 'o' };

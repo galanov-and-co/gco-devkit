@@ -59,7 +59,7 @@ export default meta;
 type Story = StoryObj<Options>;
 
 const cities =
-  'Amsterdam, Athens, Bangkok, Berlin, Bogotá, Cairo, Den Haag, Hà Nội, Lagos, Lima, London, Madrid, Oslo, Paris, São Paulo, Seoul, Sydney, Tokyo, Vienna, Zürich';
+  'Amsterdam, Athens, Bangkok, Berlin, Bogotá, Cairo, Đà Nẵng, Den Haag, Hà Nội, İstanbul, Lagos, Lima, London, Madrid, Oslo, Paris, São Paulo, Seoul, Sydney, Tokyo, Vienna, Zürich';
 
 export const Cities: Story = { args: { names: cities.split(', '), chosen: 'Seoul' } };
 

@@ -207,7 +207,7 @@ attachSearchableSelect(document.querySelector('[popovertarget="roles"]')!, (opti
   option: the chosen one at first, then the first match.
 - `onpick` runs only when people take another option than the one with `aria-current="true"`. The list has closed by then,
   and the button has the focus.
-- Every option needs an id. The page may add options later, even in the moment the list opens.
+- Every option needs an id. The page may add, remove or reorder options at any time, also while the list is open.
 - Typing on the button opens the list and starts the search. On a phone the keyboard waits until people tap the search.
 - Style the highlighted option with `[aria-selected='true']`, for the mouse too, and hide `[hidden]` ones. Position and
   size are yours: it has no styles.
