@@ -98,7 +98,11 @@ export function attachSearchableSelect(
     });
   });
 
-  button.addEventListener('pointerdown', ({ pointerType }) => (touch = pointerType === 'touch'));
+  let from = { x: 0, y: 0 };
+  button.addEventListener('pointerdown', ({ pointerType, clientX: x, clientY: y }) => {
+    touch = pointerType === 'touch';
+    from = { x, y };
+  });
   button.addEventListener('keydown', (event) => {
     touch = false;
     const { key } = event;
@@ -157,9 +161,8 @@ export function attachSearchableSelect(
     else start();
   }).observe(list, { childList: true });
 
-  let from = { x: 0, y: 0 };
   list.addEventListener('pointermove', ({ pointerType, clientX: x, clientY: y, target }) => {
-    // WebKit sends this for a resting mouse too, when the list scrolls under it.
+    // WebKit sends this for a resting mouse too, when the list opens or scrolls under it.
     if (pointerType !== 'mouse' || (x === from.x && y === from.y)) return;
     from = { x, y };
     const option = (target as Element).closest<HTMLElement>('[role=option]');

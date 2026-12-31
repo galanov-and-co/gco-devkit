@@ -146,7 +146,14 @@ test('says when nothing matches, and starts afresh the next time', async ({ page
 });
 
 test('the mouse and the keyboard share one highlight', async ({ page }) => {
+  // The list opens under the resting mouse and scrolls to the chosen value, as in a phone-sized window.
+  await page.addStyleTag({
+    content: `#cities { position-area: none; inset: 0 0 auto; inline-size: auto; max-block-size: 8rem;
+      flex-direction: column-reverse; }`,
+  });
   await button(page).click();
+  // WebKit reports the resting mouse a moment later.
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
   await expect(highlighted(page)).toHaveText('Seoul');
   await option(page, 'Sydney').hover();
   await expect(highlighted(page)).toHaveText(['Sydney']);
