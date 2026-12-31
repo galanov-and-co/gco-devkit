@@ -11,6 +11,7 @@ loads only what it uses.
 | Email input          | `@galanov-and-co/headless-components/email-input`        | An email address in small letters while people type   | 0.4 KB     |
 | Edit in place        | `@galanov-and-co/headless-components/edit-in-place`      | One small value that people change where it stands    | 1.1 KB     |
 | Message at a control | `@galanov-and-co/headless-components/message-at-control` | What came of an action, at the button that started it | 0.3 KB     |
+| Searchable select    | `@galanov-and-co/headless-components/searchable-select`  | One value from a list too long to read through        | 2.6 KB     |
 
 ## Menu
 
@@ -173,6 +174,45 @@ message.showPopover({ source: button });
   anchor positioning, it stands at the bottom of the window.
 - Set its distance from the window's edge with `--message-edge` and from the button with `--message-gap`. For the cascade
   layer of the styles, see the menu.
+
+## Searchable select
+
+One value from a list too long to read through. Up to about eight options, use the browser's own `select`: it needs no
+script and is best on phones.
+
+```html
+<span id="label">Role</span>
+<button type="button" popovertarget="roles" aria-labelledby="label value">
+  <span id="value">Admin</span>
+</button>
+<div id="roles" popover role="dialog" aria-labelledby="label">
+  <input type="search" aria-label="Search" autocomplete="off" />
+  <p role="status" data-nothing="Nothing found"></p>
+  <ul role="listbox" aria-labelledby="label">
+    <li role="option" id="role-1" aria-current="true">Admin</li>
+    <li role="option" id="role-2">Viewer</li>
+  </ul>
+</div>
+```
+
+```ts
+import { attachSearchableSelect } from '@galanov-and-co/headless-components/searchable-select';
+
+attachSearchableSelect(document.querySelector('[popovertarget="roles"]')!, (option) => {
+  // Save it, then move `aria-current` to it and write its name on the button.
+});
+```
+
+- The search finds any part of a name, in any order, without accents or capital letters. Enter takes the highlighted
+  option: the chosen one at first, then the first match.
+- `onpick` runs only when people take another option than the one with `aria-current="true"`. The list has closed by then,
+  and the button has the focus.
+- Every option needs an id. The page may add, remove or reorder options at any time, also while the list is open.
+- Typing on the button opens the list and starts the search. On a phone the keyboard waits until people tap the search.
+- Style the highlighted option with `[aria-selected='true']`, for the mouse too, and hide `[hidden]` ones. Position and
+  size are yours: it has no styles.
+- A form around it hears nothing of the search. Send the value with an `<input type="hidden">`.
+- It is built on [`@github/combobox-nav`](https://github.com/github/combobox-nav).
 
 ## Develop
 

@@ -723,6 +723,10 @@ importers:
         version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(jsdom@31.3.0)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/headless-components:
+    dependencies:
+      '@github/combobox-nav':
+        specifier: ^3.0.2
+        version: 3.0.2
     devDependencies:
       '@axe-core/playwright':
         specifier: ^4.14.1
@@ -3342,6 +3346,9 @@ packages:
 
   '@formatjs/intl-supportedvaluesof@3.1.2':
     resolution: {integrity: sha512-PKUOWdNCTmQ9JTKdvsmWYwNRb78dfkb4hKY7XqCFc5sPH2c079NTR9G6VeDEnno+BEMAowAvrQcd0fAjziUXIw==}
+
+  '@github/combobox-nav@3.0.2':
+    resolution: {integrity: sha512-txEw3G7oK2b7G5olc5+xDEUJcHvyp9N+yx+LIjAwKsfOq22CGAx5zUL/6yVsHiCF/tRZlKMuFTAgpOHoCrNrzA==}
 
   '@google/genai@3.6.1':
     resolution: {integrity: sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==}
@@ -10467,6 +10474,8 @@ snapshots:
   '@formatjs/intl-supportedvaluesof@3.1.2':
     dependencies:
       '@formatjs/fast-memoize': 3.1.8
+
+  '@github/combobox-nav@3.0.2': {}
 
   '@google/genai@3.6.1(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)':
     dependencies:
