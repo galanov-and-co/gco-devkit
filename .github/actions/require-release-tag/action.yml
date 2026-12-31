@@ -1,0 +1,59 @@
+name: 'Require Release Tag'
+description: 'Fail unless a tag is the release of the version being deployed'
+
+# The tag must be the release of that version: a commit on main that changes the path to it in
+# .release-please-manifest.json. A package starts there at 0.0.0, so its first release changes it too.
+#
+# Asked of GitHub, so the caller's checkout needs no history. Both refs are named in full: a short name can also match
+# a branch or a tag of the same name. The merge base of main and a commit on main is that commit, so one answer gives
+# the tag's commit and the one before it.
+
+inputs:
+  tag:
+    description: 'Release tag, without refs/tags/'
+    required: true
+  service-path:
+    description: 'Path of the released package, its key in .release-please-manifest.json'
+    required: true
+  version:
+    description: 'Version being deployed'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Require the release of that version
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ inputs.tag }}
+        SERVICE_PATH: ${{ inputs.service-path }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        fail() {
+          echo "::error::$1 Nothing was deployed."
+          exit 1
+        }
+        answer=$(gh api "repos/$GITHUB_REPOSITORY/compare/refs/heads/main...refs/tags/$TAG" \
+          --jq '"\(.status) \(.merge_base_commit.sha) \(.merge_base_commit.parents[0].sha)"') ||
+          fail "GitHub didn't say whether the tag is on main, see above."
+        read -r status commit parent <<<"$answer"
+        case "$status" in
+          behind | identical) ;;
+          *) fail "$TAG is not on main (compare status: $status)." ;;
+        esac
+
+        manifest=.release-please-manifest.json
+        version_at() {
+          local held
+          held=$(gh api "repos/$GITHUB_REPOSITORY/contents/$manifest?ref=$1" -H 'Accept: application/vnd.github.raw+json') &&
+            jq -r --arg path "$SERVICE_PATH" '.[$path] // empty' <<<"$held"
+        }
+        after=$(version_at "$commit") || fail "GitHub didn't say the version at the tag, see above."
+        before=$(version_at "$parent") || fail "GitHub didn't say the version before it, see above."
+        if [[ "$after" != "$VERSION" || "$before" == "$VERSION" ]]; then
+          fail "$TAG is not the release of $SERVICE_PATH $VERSION: at its commit $manifest goes from ${before:-none} to ${after:-none}."
+        fi
+        [[ -n "$before" ]] ||
+          fail "$TAG can't be deployed: $SERVICE_PATH had no entry in $manifest before this release. Release it once more."
+        echo "$TAG is the release of $SERVICE_PATH $VERSION, on main"

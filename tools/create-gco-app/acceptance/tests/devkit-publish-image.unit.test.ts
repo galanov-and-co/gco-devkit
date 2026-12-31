@@ -496,7 +496,7 @@ describe('the devkit publishers push only through the composite', () => {
 
   it('gco-release-upload-artifacts publishes the migration image from the root with the registry credential', () => {
     const step = jobSteps(UPLOAD_ARTIFACTS, 'upload').find(
-      (s) => s.uses === COMPOSITE && s.if === "steps.type.outputs.type == 'postgres'",
+      (s) => s.uses === COMPOSITE && s.if?.startsWith("steps.type.outputs.type == 'postgres' && "),
     );
     expect(step?.with).toEqual({
       image: '${{ steps.meta.outputs.image }}',
@@ -504,6 +504,7 @@ describe('the devkit publishers push only through the composite', () => {
       platforms: '${{ inputs.platforms }}',
       context: '.',
       file: '${{ inputs.service-path }}/Dockerfile',
+      labels: 'org.opencontainers.image.revision=${{ github.sha }}',
       'secret-files': 'npmrc=${{ env.NPM_CONFIG_USERCONFIG }}',
     });
   });

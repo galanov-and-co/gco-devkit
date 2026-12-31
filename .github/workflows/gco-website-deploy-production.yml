@@ -162,7 +162,7 @@ jobs:
       - name: Checkout at release tag
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.release_tag }}
+          ref: refs/tags/${{ inputs.release_tag }}
 
       # THE TAG AND THE ARCHIVE STEM ARE TWO DIFFERENT NAMES, and this job resolves both.
       # `portfolio/rules/devops/cicd.md` §1 declares them separately:
@@ -273,6 +273,13 @@ jobs:
           echo "Site to verify: ${SITE_URL%/}"
           echo "site-url=${SITE_URL%/}" >> "$GITHUB_OUTPUT"
 
+      - name: Require the release of that version
+        uses: galanov-and-co/gco-devkit/.github/actions/require-release-tag@v1
+        with:
+          tag: ${{ inputs.release_tag }}
+          service-path: ${{ inputs.website-path }}
+          version: ${{ steps.validate.outputs.version }}
+
   check-release-exists:
     name: Check Release Exists
     needs: validate-inputs
@@ -328,7 +335,7 @@ jobs:
               exit 1
             fi
           else
-            echo "Release $RELEASE_TAG not found"
+            echo "Release $RELEASE_TAG not found, or still a draft: its release run publishes it once its files are attached"
             echo "release-exists=false" >> $GITHUB_OUTPUT
             exit 1
           fi
@@ -366,7 +373,7 @@ jobs:
       - name: Checkout at release tag
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.release_tag }}
+          ref: refs/tags/${{ inputs.release_tag }}
 
       - name: Download and verify release artifact
         uses: galanov-and-co/gco-devkit/.github/actions/verify-artifact-integrity@v1
@@ -462,7 +469,7 @@ jobs:
       - name: Checkout at release tag
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.release_tag }}
+          ref: refs/tags/${{ inputs.release_tag }}
 
       - name: Download and verify release artifact
         uses: galanov-and-co/gco-devkit/.github/actions/verify-artifact-integrity@v1

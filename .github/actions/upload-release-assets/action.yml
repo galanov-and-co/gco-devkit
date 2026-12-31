@@ -1,6 +1,8 @@
 name: 'Upload Release Assets'
 description: 'Upload archives, checksums, and manifest to GitHub release'
 
+# A complete release is left as it is. A draft, and a release that lacks a file, get all of them.
+
 inputs:
   release-tag:
     description: 'GitHub release tag to upload assets to'
@@ -67,6 +69,15 @@ runs:
           exit 1
         fi
         
+        RELEASE=$(gh release view "$RELEASE_TAG" --json isDraft,assets)
+        if jq -e '(.isDraft | not) and ($ARGS.positional - [.assets[] | select(.state == "uploaded") | .name] == [])' \
+          --args "$VERSIONED_ARCHIVE" "$VERSIONED_CHECKSUM" "$LATEST_ARCHIVE" "$LATEST_CHECKSUM" "$RELEASE_MANIFEST" \
+          <<<"$RELEASE" >/dev/null; then
+          echo "$RELEASE_TAG is published with all its files, so they stay as they are"
+          echo "upload-success=true" >> $GITHUB_OUTPUT
+          exit 0
+        fi
+
         # Upload all assets to the GitHub Release
         echo "🚀 Uploading assets..."
         if gh release upload "$RELEASE_TAG" \
