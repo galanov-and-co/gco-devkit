@@ -31,7 +31,11 @@
       "types": "./dist/message-at-control/message-at-control.d.ts",
       "default": "./dist/message-at-control/message-at-control.js"
     },
-    "./message-at-control.css": "./dist/message-at-control/message-at-control.css"
+    "./message-at-control.css": "./dist/message-at-control/message-at-control.css",
+    "./searchable-select": {
+      "types": "./dist/searchable-select/searchable-select.d.ts",
+      "default": "./dist/searchable-select/searchable-select.js"
+    }
   },
   "files": [
     "dist",
@@ -54,6 +58,9 @@
     "storybook:build": "storybook build --quiet",
     "test:e2e": "pnpm storybook:build && playwright test",
     "quality:local": "pnpm type-check && pnpm lint:code && pnpm format:check && pnpm build && pnpm test:e2e"
+  },
+  "dependencies": {
+    "@github/combobox-nav": "^3.0.2"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
