@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/galanov-and-co/gco-devkit/compare/headless-components-v0.5.0...headless-components-v0.6.0) (2026-12-31)
+
+
+### Features
+
+* **headless-components:** add searchable select ([#2301](https://github.com/galanov-and-co/gco-devkit/issues/2301)) ([f43055e](https://github.com/galanov-and-co/gco-devkit/commit/f43055e696cf6c7d3b82410a5560c6b846358f0d))
+
 ## [0.5.0](https://github.com/galanov-and-co/gco-devkit/compare/headless-components-v0.4.1...headless-components-v0.5.0) (2026-12-30)
 
 
