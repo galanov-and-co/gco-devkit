@@ -698,16 +698,16 @@ another reason, such as an edit to its English. A failure is cleared by a passag
 names the retry and says the keys failing language-ID can keep the language over.
 
 For each language a run leaves over the threshold, `translate` opens an issue in gco-devkit through `gh api` with
-your credentials, titled "`<tag>` fails language qualification", labelled `language-qualification` and
-`needs-triage` and typed `Task`, as a capture is, with the product's evidence; an open issue for the language gets a
-comment instead, and no label. Either way the issue is then added to the GCO Portfolio project by
+your credentials, titled "`<tag>` fails language qualification", labelled `language-qualification`,
+`needs-triage` and `from-agent` and typed `Task`, as a capture is, with the product's evidence; an open issue for the
+language gets a comment instead, and no label. Either way the issue is then added to the GCO Portfolio project by
 `@galanov-and-co/issues`' `add`, at `Status=Inbox` when it has none. If that add fails, the run names the issue and
 its URL; add it with `pnpm exec issues add --issue galanov-and-co/gco-devkit#<n>`. `--issues-dry-run` prints the
 request.
 
-Both labels and the type are declared in `@galanov-and-co/issues`' `issue-schema.yaml`, which the run reads their
-names from; `pnpm exec issues schema apply --apply` makes the labels. GitHub would create a missing label on the POST, so while gco-devkit lacks either the run opens no issue,
-says so and exits 1.
+The labels and the type are declared in `@galanov-and-co/issues`' `issue-schema.yaml`, which the run reads their
+names from; `pnpm exec issues schema apply --apply` makes the labels. GitHub would create a missing label on
+the POST, so while gco-devkit lacks one the run opens no issue, says so and exits 1.
 
 ## The brief: `i18n/brief.md`
 

@@ -141,7 +141,7 @@ const CASES: Case[] = [
     verb: 'add',
     argv: ['add', '--issue', 'gco-wiki#99'],
     board: {},
-    expected: { graphql: 3 },
+    expected: { graphql: 4 },
   },
   {
     verb: 'link',
@@ -222,10 +222,10 @@ describe('the call budget', () => {
     // Every creation landed; the preset's `bot` label was reported from the pre-apply read, and
     // a reported finding is never a clean exit.
     expect(code).toBe(EXIT_REFUSED);
-    // 24 repositories × the eight labels = 192 creations, batched at 50: four mutations
+    // 24 repositories × the ten labels = 240 creations, batched at 50: five mutations
     // beside the five reads.
-    expect(overBudget({ verb: 'schema', calls, batches: 4 })).toEqual([]);
-    expect(calls.filter((call) => call.pool === 'graphql')).toHaveLength(9);
+    expect(overBudget({ verb: 'schema', calls, batches: 5 })).toEqual([]);
+    expect(calls.filter((call) => call.pool === 'graphql')).toHaveLength(10);
     expect(calls.filter((call) => call.pool !== 'graphql')).toEqual([]);
   });
 

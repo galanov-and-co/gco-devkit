@@ -100,6 +100,11 @@ export function escalationLabel(schema: IssueSchema): string {
   return labelName(schema, CODE_KEYS.labels.escalation);
 }
 
+/** The display names of the two labels saying who filed an issue. */
+export function originLabels(schema: IssueSchema): { human: string; agent: string } {
+  return { human: labelName(schema, CODE_KEYS.labels.fromHuman), agent: labelName(schema, CODE_KEYS.labels.fromAgent) };
+}
+
 /** The issue type `capture` files when `--type` is not given. */
 export function defaultIssueType(schema: IssueSchema): string {
   const type = schema.issueTypes.find((entry) => entry.key === CODE_KEYS.issueTypes.default);

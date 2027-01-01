@@ -45,6 +45,9 @@ export const CODE_KEYS = {
     triage: 'needs-triage',
     /** The escalation marker `set --escalate` applies and `set --resolve` removes. */
     escalation: 'needs-human',
+    /** Who filed the issue: `capture` and `add` leave it carrying exactly one of the two. */
+    fromHuman: 'from-human',
+    fromAgent: 'from-agent',
   },
   issueTypes: {
     /** What `capture` files when `--type` is not given. */

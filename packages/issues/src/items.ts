@@ -43,7 +43,17 @@ import type { FieldKey } from './schema/types.js';
 import { codeField, fieldName, triageLabel } from './schema/vocabulary.js';
 
 export interface Failure { ok: false; message: string[] }
-export interface Refusal {
+/** What a read that named labels says about them. */
+export interface LabelFacts {
+  /**
+   * Each label the caller NAMED, mapped to its node id in that repository — `null` when the
+   * repository carries no such label. Empty when the caller named none.
+   */
+  labelIds: Record<string, string | null>;
+  /** The label names the ISSUE carries; empty when the caller named no label, so read it only then. */
+  issueLabels: string[];
+}
+export interface Refusal extends Partial<LabelFacts> {
   ok: false;
   reason: ItemRefusalReason;
   refusal: string[];
@@ -59,20 +69,13 @@ export type ItemRefusalReason =
   | 'archived'
   | 'not-on-board';
 
-export interface ItemFound {
+export interface ItemFound extends LabelFacts {
   ok: true;
   item: FlatItem;
   /** The issue's node id — what a comment, a close or a label write addresses. */
   issueId: string;
   /** Whether the issue is closed. */
   issueClosed: boolean;
-  /**
-   * Each label the caller NAMED, mapped to its node id in that repository — `null` when the
-   * repository carries no such label. Empty when the caller named none.
-   */
-  labelIds: Record<string, string | null>;
-  /** The label names the ISSUE carries; empty when the caller named no label, so read it only then. */
-  issueLabels: string[];
 }
 
 interface ItemReply {
@@ -215,6 +218,13 @@ export async function fetchProjectItem({
     };
   }
 
+  const labelIds: Record<string, string | null> = {};
+  for (const [index, name] of labels.entries()) {
+    const found = (repository as Record<string, unknown>)[labelAlias(index)] as { id?: unknown } | null | undefined;
+    labelIds[name] = typeof found?.id === 'string' ? found.id : null;
+  }
+  const issueLabels = (node.labels?.nodes ?? []).flatMap((label) => (typeof label?.name === 'string' ? [label.name] : []));
+
   const membership = boardMembership({
     nodes: node.projectItems?.nodes,
     issue,
@@ -222,12 +232,9 @@ export async function fetchProjectItem({
     owner: context.owner,
   });
   if (!membership.ok) {
-    return typeof node.id === 'string' ? { ...membership, issueId: node.id, issueClosed: node.state === 'CLOSED' } : membership;
-  }
-  const labelIds: Record<string, string | null> = {};
-  for (const [index, name] of labels.entries()) {
-    const found = (repository as Record<string, unknown>)[labelAlias(index)] as { id?: unknown } | null | undefined;
-    labelIds[name] = typeof found?.id === 'string' ? found.id : null;
+    return typeof node.id === 'string'
+      ? { ...membership, issueId: node.id, issueClosed: node.state === 'CLOSED', labelIds, issueLabels }
+      : membership;
   }
   return {
     ok: true,
@@ -235,7 +242,7 @@ export async function fetchProjectItem({
     issueId: String(node.id ?? ''),
     issueClosed: node.state === 'CLOSED',
     labelIds,
-    issueLabels: (node.labels?.nodes ?? []).flatMap((label) => (typeof label?.name === 'string' ? [label.name] : [])),
+    issueLabels,
   };
 }
 

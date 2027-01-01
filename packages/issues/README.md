@@ -42,7 +42,7 @@ pnpm exec issues install-scripts
 
 | Verb | What it does |
 |---|---|
-| `capture --repo <name> --title <t> [--body <b>] [--type <issue type>] [--force]` | Dedupes against open issues, creates the issue with `needs-triage`, and adds it to the board at `Status=Inbox`. It leaves Priority and Effort empty. |
+| `capture --repo <name> --title <t> [--body <b>] [--type <issue type>] [--force] [--from-human]` | Dedupes against open issues, creates the issue with `needs-triage` and `from-agent` (`from-human` with `--from-human`), and adds it to the board at `Status=Inbox`. It leaves Priority and Effort empty. |
 | `capture … --priority <P0..P3> --incident` | The incident exception: sets the band at capture. `--priority` without `--incident` is refused, and so is `--incident` on its own. |
 | `set --issue <ref> [--priority <band> --rationale <r>] [--effort <size>]` | Grooms an issue. `--priority` prints the target band first and needs a rationale citing a peer. It stamps `Groomed`, removes `needs-triage` and posts the rationale. |
 | `set --issue <ref> --escalate` | Applies `needs-human`. Refused unless the issue already carries a `Priority` or this same call sets one: an escalated item is ranked, not parked. |
@@ -53,8 +53,8 @@ pnpm exec issues install-scripts
 | `ready --all [--limit N]` | Promotes up to N groomed items (default 20) from `Inbox`, in canonical order, and reports what is left. |
 | `start --issue <ref>` | Moves the issue to `Status=In Progress`, but only if it is groomed and `Ready`. |
 | `log --issue <ref> --message <m>` | Posts a phase-boundary comment. It fails soft: a network failure warns and exits `0`. |
-| `add --issue <ref>` | Puts an existing issue on the board, or seeds a missing status: `Inbox` for an open issue, `Done` for a closed one. |
-| `link --issue <ref> --parent <ref>` | Makes the issue a sub-issue of the parent. It never re-homes a child that already has a parent. |
+| `add --issue <ref>` | Puts an existing issue on the board, or seeds a missing status: `Inbox` for an open issue, `Done` for a closed one. An issue it adds or seeds that carries neither `from-human` nor `from-agent` gets `from-human`. |
+| `link --issue <ref> --parent <ref>` | Makes the issue a sub-issue of the parent. It never re-homes a child that already has a parent. It applies no label: run `add` on a hand-filed issue first. |
 | `list --role <role>[,<role>] [--not <role>[,<role>]] [--limit N]` | Lists the items carrying every named role and none of the `--not` roles, in canonical order (default limit 20), through `query()`. |
 | `install-scripts [--check]` | Writes the script block, as described in Install. |
 
@@ -82,7 +82,7 @@ atomic, so it can fail after some have landed:
   missing.
 - `set --priority`, `park` and `reject` write fields, remove the label, post the rationale and then
   move or close the issue, in that order, and stop at the first failure.
-- `add` and `link` add an issue to the board before seeding its `Status` — `Done` when the issue is
+- `add` writes the `from-human` label first, when one is due. `add` and `link` add an issue to the board before seeding its `Status` — `Done` when the issue is
   closed, `Inbox` when it is open; `link` also adds either end before hanging the child under the
   parent.
 - `ready --all` sends promotions in batches. A failure reports how many items were promoted before

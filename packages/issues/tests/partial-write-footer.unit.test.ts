@@ -51,13 +51,13 @@ describe('capture, after the issue exists', () => {
   it('names the created issue when the project add is refused', async () => {
     const { code, text } = await run(capture, { refuseMutation: ['addProjectV2ItemById'] });
     expect(code).toBe(EXIT_CANNOT_RUN);
-    expectPartial(text, [`${CREATED} was created, labelled \`needs-triage\``]);
+    expectPartial(text, [`${CREATED} was created, labelled \`needs-triage\` and \`from-agent\``]);
   });
 
   it('names the created, boarded issue when the Status seed is refused', async () => {
     const { code, text } = await run(capture, { refuseWrite: refuseOption('opt_inbox') });
     expect(code).toBe(EXIT_CANNOT_RUN);
-    expectPartial(text, [`${CREATED} was created, labelled \`needs-triage\``, `${CREATED} was added to the project board`]);
+    expectPartial(text, [`${CREATED} was created, labelled \`needs-triage\` and \`from-agent\``, `${CREATED} was added to the project board`]);
   });
 
   it('names the Status too when only the incident Priority is refused', async () => {
@@ -66,7 +66,7 @@ describe('capture, after the issue exists', () => {
     });
     expect(code).toBe(EXIT_CANNOT_RUN);
     expectPartial(text, [
-      `${CREATED} was created, labelled \`needs-triage\``,
+      `${CREATED} was created, labelled \`needs-triage\` and \`from-agent\``,
       `${CREATED} was added to the project board`,
       `${CREATED}: Status = Inbox`,
     ]);
@@ -162,11 +162,17 @@ describe('add and link, after the board add', () => {
   it('add: a refused Status seed names the add', async () => {
     const { code, text } = await run(['add', '--issue', 'gco-wiki#99'], { refuseWrite: refuseOption('opt_inbox') });
     expect(code).toBe(EXIT_CANNOT_RUN);
-    expectPartial(text, ['gco-wiki#99 was added to the project board']);
+    expectPartial(text, ['gco-wiki#99: labelled `from-human`', 'gco-wiki#99 was added to the project board']);
   });
 
-  it('add: a refused add keeps the unchanged footer (a pre-write site)', async () => {
+  it('add: a refused add names the label written before it', async () => {
     const { code, text } = await run(['add', '--issue', 'gco-wiki#99'], { refuseMutation: ['addProjectV2ItemById'] });
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expectPartial(text, ['gco-wiki#99: labelled `from-human`']);
+  });
+
+  it('add: a refused label keeps the unchanged footer (a pre-write site)', async () => {
+    const { code, text } = await run(['add', '--issue', 'gco-wiki#99'], { refuseMutation: ['addLabelsToLabelable'] });
     expect(code).toBe(EXIT_CANNOT_RUN);
     expect(text).toContain(UNCHANGED);
   });

@@ -170,6 +170,28 @@ labels:
     removed_by: [set --priority, park, reject] # it stops being true the moment Groomed is stamped
     verify: exists # `capture` refuses to create an issue in a repository without it
 
+  # Who filed the issue. Agents use a person's GitHub login, so the author field cannot say.
+  # An issue filed since 2027-01-01 carries exactly one of the two; older issues were not labelled.
+  - name: from-human
+    key: from-human
+    scope: all
+    means: filed by a person, or by an agent at a person's request
+    color: '0E8A16'
+    description: Filed by a person, or at a person's request
+    applied_by: [capture --from-human, add] # `add`: an issue filed in the web UI carries neither
+    removed_by: [hand]
+    verify: exists # `capture` and `add` refuse a repository without the label they would apply
+
+  - name: from-agent
+    key: from-agent
+    scope: all
+    means: filed by an agent on its own initiative
+    color: '1D76DB'
+    description: Filed by an agent on its own initiative
+    applied_by: [capture, github] # github: gco-i18n translate's exclusion issue
+    removed_by: [hand]
+    verify: exists
+
   # The ONE escalation marker. `needs-decision` said the same thing and was merged into this
   # one: on 2026-09-16 the store holds zero open `needs-decision` issues and 39 open
   # `needs-human`, and the retired name is declared nowhere.

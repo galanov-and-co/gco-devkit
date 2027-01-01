@@ -49,9 +49,10 @@ function replay(pages: readonly unknown[][], missing: readonly string[] = []): G
 /** The names the tool reads from the schema by key, pinned here: a rename in the schema fails these tests. */
 const ISSUE_LABEL = 'language-qualification';
 const TRIAGE_LABEL = 'needs-triage';
+const ORIGIN_LABEL = 'from-agent';
 const TYPE = 'Task';
 
-const LABELS = ['LABEL repos/galanov-and-co/gco-devkit language-qualification', 'LABEL repos/galanov-and-co/gco-devkit needs-triage'];
+const LABELS = ['LABEL repos/galanov-and-co/gco-devkit language-qualification', 'LABEL repos/galanov-and-co/gco-devkit needs-triage', 'LABEL repos/galanov-and-co/gco-devkit from-agent'];
 
 const EVIDENCE: Evidence = {
   product: 'nightale',
@@ -81,7 +82,7 @@ describe('exclusion issue', () => {
     expect(action).toEqual({
       action: 'create',
       path: 'repos/galanov-and-co/gco-devkit/issues',
-      payload: { title: '`gn` fails language qualification', body: issueBody(EVIDENCE), labels: ['language-qualification', 'needs-triage'], type: 'Task' },
+      payload: { title: '`gn` fails language qualification', body: issueBody(EVIDENCE), labels: ['language-qualification', 'needs-triage', 'from-agent'], type: 'Task' },
       sent: false,
     });
     expect(github.calls).toEqual([...LABELS, `GET ${SEARCH}1`]);
@@ -121,9 +122,10 @@ describe('exclusion issue', () => {
     expect(action.boarded).toBe(`galanov-and-co/gco-devkit#${String(existing)}`);
   });
 
-  it('a repository without either label gets no request at all, dry run or not, so GitHub never makes a label', async () => {
+  it('a repository without one of the labels gets no request at all, dry run or not, so GitHub never makes a label', async () => {
     const cases: [string[], string][] = [
       [[ISSUE_LABEL], "has no `language-qualification` label, so no issue was opened: it is declared in @galanov-and-co/issues' issue-schema.yaml, and `pnpm exec issues schema apply --apply` makes it"],
+      [[ORIGIN_LABEL], 'has no `from-agent` label, so no issue was opened: it is declared'],
       [[TRIAGE_LABEL], 'has no `needs-triage` label, so no issue was opened: it is declared'],
       [[ISSUE_LABEL, TRIAGE_LABEL], 'has no `language-qualification` or `needs-triage` label, so no issue was opened: they are declared'],
     ];
@@ -137,22 +139,23 @@ describe('exclusion issue', () => {
     }
   });
 
-  it('a new issue carries needs-triage beside its own label and the Task type, as a capture does; a comment relabels nothing', async () => {
+  it('a new issue carries needs-triage and from-agent beside its own label and the Task type, as a capture does; a comment relabels nothing', async () => {
     const created = replay([[]]);
     await fileExclusion(created, EVIDENCE, { dryRun: false });
-    expect(created.posts).toEqual([expect.objectContaining({ labels: [ISSUE_LABEL, TRIAGE_LABEL], type: TYPE })]);
+    expect(created.posts).toEqual([expect.objectContaining({ labels: [ISSUE_LABEL, TRIAGE_LABEL, ORIGIN_LABEL], type: TYPE })]);
     const commented = replay([withExisting()]);
     await fileExclusion(commented, EVIDENCE, { dryRun: false });
     expect(commented.posts).toEqual([{ body: issueBody(EVIDENCE) }]);
   });
 
   it("the labels and the type are the shipped issue schema's, read by key, and each names automation among its writers", async () => {
-    expect(await vocabulary()).toEqual({ label: ISSUE_LABEL, triage: TRIAGE_LABEL, type: TYPE });
+    expect(await vocabulary()).toEqual({ label: ISSUE_LABEL, triage: TRIAGE_LABEL, origin: ORIGIN_LABEL, type: TYPE });
     const schema = loadSchema();
     expect(schema.labels.find((label) => label.key === ISSUE_LABEL_KEY)).toMatchObject({ name: ISSUE_LABEL, scope: 'all', verify: 'exists', appliedBy: ['github'] });
     const triage = schema.labels.find((label) => label.name === TRIAGE_LABEL);
     expect(triage).toMatchObject({ scope: 'all', verify: 'exists' });
     expect(triage?.appliedBy).toEqual(['capture', 'github']);
+    expect(schema.labels.find((label) => label.name === ORIGIN_LABEL)?.appliedBy).toEqual(['capture', 'github']);
     expect(schema.issueTypes.find((type) => type.name === TYPE)?.writtenBy).toEqual(['capture', 'github']);
   });
 
