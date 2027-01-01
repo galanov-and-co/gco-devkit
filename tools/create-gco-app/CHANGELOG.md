@@ -1,5 +1,17 @@
 # Changelog
 
+## [13.2.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v13.2.1...create-gco-app-v13.2.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* **create-gco-app:** clear three scan findings in a new project ([#2307](https://github.com/galanov-and-co/gco-devkit/issues/2307)) ([1b05974](https://github.com/galanov-and-co/gco-devkit/commit/1b0597454408fc77ecd05904cb7358b8ac58f299))
+
+
+### Dependencies
+
+* **create-gco-app:** Update first-party pins ([#2295](https://github.com/galanov-and-co/gco-devkit/issues/2295)) ([bfd69e6](https://github.com/galanov-and-co/gco-devkit/commit/bfd69e6528e681ced2a22b59fab1c44ede24d617))
+
 ## [13.2.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v13.2.0...create-gco-app-v13.2.1) (2026-12-28)
 
 
