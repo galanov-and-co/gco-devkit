@@ -21,9 +21,11 @@
  * calls `deployTarget` itself.
  */
 
-import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+
+import { writeOutputs } from '../step-output.mjs';
 
 export class TargetError extends Error {
   constructor(message) {
@@ -166,20 +168,20 @@ export function restoreBuildOutput(serviceDir, target, deployDir, checkout) {
 function main() {
   const environment = process.env.ENVIRONMENT ?? '';
   const target = deployTarget(process.cwd(), environment);
-  let outputs = `layout=${target.layout}\nconfig=${target.config}\n`;
+  const outputs = { layout: target.layout, config: target.config };
   if (target.layout === 'cf') {
     const deployDir = process.env.DEPLOY_DIR ?? '';
     if (deployDir === '') throw new TargetError('DEPLOY_DIR is not set.');
     restoreBuildOutput(process.cwd(), target, deployDir, process.env.GITHUB_WORKSPACE);
     console.log(`Build Output release: ${target.config} (mode ${environment}), Worker ${target.worker}, restored into ${deployDir}`);
-    outputs += `deploy-dir=${path.resolve(deployDir)}\nworker=${target.worker}\n`;
+    Object.assign(outputs, { 'deploy-dir': path.resolve(deployDir), worker: target.worker });
   } else {
     console.log(`Static layout: deploying wrangler.toml --env ${environment}`);
   }
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, outputs);
+  writeOutputs(outputs);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     main();
   } catch (error) {

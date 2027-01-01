@@ -8,4 +8,6 @@ runs:
   steps:
     - name: Check the installed version
       shell: bash
-      run: node "${GITHUB_ACTION_PATH}/require-override-checker.mjs"
+      run: |
+        node "${GITHUB_ACTION_PATH}/require-override-checker.mjs"
+        bash "${GITHUB_ACTION_PATH}/../require-result.sh" version

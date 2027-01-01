@@ -28,4 +28,6 @@ runs:
       shell: bash
       env:
         ARTIFACT_DIR: ${{ inputs.artifact-dir }}
-      run: node "${GITHUB_ACTION_PATH}/apply-override-change.mjs"
+      run: |
+        node "${GITHUB_ACTION_PATH}/apply-override-change.mjs"
+        bash "${GITHUB_ACTION_PATH}/../require-result.sh" paths

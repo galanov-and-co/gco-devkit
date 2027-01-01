@@ -21,4 +21,6 @@ runs:
       shell: bash
       env:
         ENVIRONMENT: ${{ inputs.environment }}
-      run: node "$GITHUB_ACTION_PATH/environments.mjs"
+      run: |
+        node "$GITHUB_ACTION_PATH/environments.mjs"
+        bash "$GITHUB_ACTION_PATH/../require-result.sh" class

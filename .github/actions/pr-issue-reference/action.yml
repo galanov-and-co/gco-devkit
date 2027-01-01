@@ -63,4 +63,6 @@ runs:
         PR_NUMBER: ${{ github.event.pull_request.number }}
         GITHUB_TOKEN: ${{ github.token }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-      run: node "${GITHUB_ACTION_PATH}/pr-issue-reference.mjs"
+      run: |
+        node "${GITHUB_ACTION_PATH}/pr-issue-reference.mjs"
+        bash "${GITHUB_ACTION_PATH}/../require-result.sh" checked

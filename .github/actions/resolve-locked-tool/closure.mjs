@@ -46,7 +46,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { readEnvLockfile, readWantedLockfile, writeEnvLockfile, writeWantedLockfile } from '@pnpm/lockfile.fs';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
@@ -322,7 +322,7 @@ async function main() {
   process.stdout.write(`${bin}\n`);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   main().catch((error) => {
     const text = error instanceof ClosureError ? error.message : String(error?.stack ?? error);
     process.stderr.write(`resolve-locked-tool: ${text}\n`);

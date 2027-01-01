@@ -114,6 +114,8 @@
 
 import process from 'node:process';
 
+import { writeOutputs } from '../step-output.mjs';
+
 /** The check refused: no issue reference and no exempting label. */
 export const EXIT_REFUSED = 1;
 
@@ -486,4 +488,5 @@ export async function main({
 /* istanbul ignore next -- entry-point guard: exercised by real runs, not by vitest */
 if (process.argv[1] && process.argv[1].endsWith('pr-issue-reference.mjs')) {
   process.exitCode = await main();
+  if (process.exitCode === 0) writeOutputs({ checked: true });
 }

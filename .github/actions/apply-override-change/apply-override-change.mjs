@@ -13,9 +13,12 @@
 // and a person makes that change. One exception, in the workspace file: the whitespace line the yaml serializer leaves
 // where a map's first entry and the blank line after it were.
 
-import { appendFile, lstat, readFile, readdir, writeFile } from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
+import { lstat, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+
+import { writeOutputs } from '../step-output.mjs';
 
 const WORKSPACE_FILE = 'pnpm-workspace.yaml';
 
@@ -356,13 +359,13 @@ export const applyOverrideChange = async (artifactDir, workspace) => {
   return files;
 };
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const { ARTIFACT_DIR, GITHUB_OUTPUT, GITHUB_WORKSPACE } = process.env;
   if (!ARTIFACT_DIR || !GITHUB_OUTPUT || !GITHUB_WORKSPACE) {
     throw new Error('ARTIFACT_DIR, GITHUB_OUTPUT and GITHUB_WORKSPACE are required');
   }
   const applied = await applyOverrideChange(ARTIFACT_DIR, GITHUB_WORKSPACE);
   // Each value is a member of ALLOWED_PATHS, so none can carry a newline into the output file.
-  await appendFile(GITHUB_OUTPUT, `paths=${applied.join(',')}\n`);
+  writeOutputs({ paths: applied.join(',') });
   console.log(`applied: ${applied.join(', ')}`);
 }

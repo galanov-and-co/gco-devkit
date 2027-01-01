@@ -29,6 +29,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { linkedActions, runActionStep } from '../harness/action-step.js';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const ACTION = path.join(DEVKIT_ROOT, '.github/actions/deploy-workers');
@@ -911,6 +912,37 @@ describe('route-guard.mjs as the composite runs it', () => {
     expect(r.status, r.out).toBe(0);
     expect(r.out).toContain('No route declared, so live routes were not compared.');
     expect(r.outputs).toBe('routes=\ncommand=deploy\nleave-routes-out=false\n');
+  });
+
+  it.each([
+    ['check-routes', 'Check routes'],
+    ['deploy-workers', 'Check routes before the deploy'],
+    ['deploy-workers', 'Check routes after the deploy'],
+  ])('the step of %s "%s", by a symlinked path: it fails on a route that is not live and passes on one that is', async (action, name) => {
+    const actions = linkedActions(work);
+    const step = (toml: string) =>
+      runActionStep(actions, action, name, {
+        cwd: path.dirname(config('step', toml)),
+        env: {
+          READER_DIR: readerDir,
+          ENVIRONMENT: 'production',
+          ROUTE_CHANGE: 'false',
+          CLOUDFLARE_API_TOKEN: 'test-token',
+          CLOUDFLARE_API_BASE_URL: base,
+        },
+      });
+    zones['example.com'] = { id: 'z1', routes: [] };
+    const refused = await step(TWO_ENVS);
+    expect(refused.out).toMatch(/^::error::Route guard: /m);
+    expect(refused).toMatchObject({ status: 1, outputs: '' });
+    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'example.com/*', script: 'w-production' }] };
+    const passed = await step(TWO_ENVS);
+    expect(passed.status, passed.out).toBe(0);
+    expect(passed.outputs).toMatch(/^routes=example\.com\/\*$/m);
+    // A Worker with no route has been checked too: its `routes` is empty, not missing.
+    const host = await step(HOST);
+    expect(host.status, host.out).toBe(0);
+    expect(host.outputs).toMatch(/^routes=$/m);
   });
 });
 

@@ -18,11 +18,13 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { USER_AGENT, run } from '../../../../.github/actions/deploy/src/deploy.ts';
 import { resolveTag } from '../../../../.github/actions/deploy/src/resolve.ts';
 import { readSet, SetError, type Registry } from '../../../../.github/actions/deploy/src/set.ts';
+import { linkedActions, runActionStep } from '../harness/action-step.js';
 
 const REPOSITORY = 'galanov-and-co/gco-app-stub';
 const WEB = 'ghcr.io/galanov-and-co/gco-app-stub/go-web';
@@ -313,6 +315,57 @@ describe('deploy.ts — the step', () => {
     expect(code).toBe(0);
     expect(await readFile(outputFile, 'utf8')).toBe('outcome=incomplete\nattempt=\n');
     expect(printed.join('\n')).toContain('postgres-app_stub (server/postgres/app_stub, postgres-app_stub-v1.2.0)');
+  });
+
+  it("the action's step, by a symlinked path, fails without a door and passes on the outcome it wrote", async () => {
+    await checkout();
+    // A GitHub that holds no tag: every package waits for its first release, so no door is called.
+    server = createServer((_req, res) => res.writeHead(404).end());
+    await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve));
+    const actions = linkedActions(root);
+    const deploy = (DOOR: string) =>
+      runActionStep(actions, 'deploy', 'Deploy through the door', {
+        cwd: root,
+        env: {
+          MODE: 'deploy',
+          DOOR,
+          TENANT: 'app-stub',
+          TAG: 'go-web-v1.4.0',
+          ACCESS_CLIENT_ID: 'id',
+          ACCESS_CLIENT_SECRET: 'secret',
+          GITHUB_API_URL: `http://127.0.0.1:${String((server?.address() as AddressInfo).port)}`,
+          GITHUB_REPOSITORY: REPOSITORY,
+          GITHUB_TOKEN: 'job-token',
+        },
+      });
+    const refused = await deploy('');
+    expect(refused.out).toMatch(/^::error title=Deploy::DOOR is empty/m);
+    expect(refused).toMatchObject({ status: 1, outputs: '' });
+    expect(await deploy('svc-deploy-stg.example.test')).toMatchObject({ status: 0, outputs: 'outcome=incomplete\nattempt=\n' });
+  });
+
+  it("the action's step in resolve mode, by a symlinked path, passes on the images it wrote", async () => {
+    await checkout();
+    // A GitHub that holds every tag and release, and a GHCR whose every manifest is `{}`.
+    const preload = path.join(root, 'fetch.mjs');
+    await writeFile(
+      preload,
+      "globalThis.fetch = async (url) => String(url).includes('/token?') ? Response.json({ token: 'pull' }) : new Response('{}');\n",
+    );
+    const resolved = await runActionStep(linkedActions(root), 'deploy', 'Deploy through the door', {
+      cwd: root,
+      env: {
+        NODE_OPTIONS: `--import=${pathToFileURL(preload).href}`,
+        MODE: 'resolve',
+        TAG: 'go-web-v1.4.0',
+        GITHUB_REPOSITORY: REPOSITORY,
+        GITHUB_TOKEN: 'job-token',
+      },
+    });
+    expect(resolved.status, resolved.out).toBe(0);
+    const images = [`${WEB}@${digestOf('{}')}`, `${MIGRATION}@${digestOf('{}')}`];
+    const written = /^images=(.*)$/m.exec(resolved.outputs)?.[1] ?? '[]';
+    expect((JSON.parse(written) as string[]).sort()).toEqual(images);
   });
 
   it('a failed deploy fails the step and names the attempt and gco-deployer status', async () => {

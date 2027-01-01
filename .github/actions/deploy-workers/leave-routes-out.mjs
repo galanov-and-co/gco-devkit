@@ -19,10 +19,11 @@
  * what the config declares, or off.
  */
 
-import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
+import { writeOutputs } from '../step-output.mjs';
 import { BUILD_OUTPUT_DIR, WORKER_CONFIG } from './deploy-target.mjs';
 import { ReaderError, findConfigFile, loadReader, routesOf } from './wrangler-reader.mjs';
 
@@ -107,10 +108,10 @@ async function main() {
   if (configPath === undefined) throw new ReaderError(`no wrangler config in ${process.cwd()}.`);
   const copy = writeDeployConfig(configPath, environment, await loadReader(process.env.READER_DIR ?? ''));
   console.log(`The routes are unchanged and left out of ${copy}, so wrangler writes none.`);
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `config=${copy}\n`);
+  writeOutputs({ config: copy });
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   main().catch((error) => {
     const text = error instanceof ReaderError ? error.message : String(error?.stack ?? error);
     for (const line of text.split('\n')) console.log(`::error::Leave routes out: ${line}`);

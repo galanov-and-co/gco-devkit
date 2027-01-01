@@ -14,6 +14,8 @@ import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { writeOutputs } from '../step-output.mjs';
+
 /** Seven days, in minutes: the only window a workspace file may set. */
 const WINDOW = 10080;
 const FIRST_PARTY = '@galanov-and-co/*';
@@ -147,4 +149,5 @@ if (
   realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
 ) {
   process.exitCode = await main(process.argv.slice(2));
+  if (process.exitCode === 0) writeOutputs({ checked: true });
 }

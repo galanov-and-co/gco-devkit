@@ -52,7 +52,9 @@ runs:
       env:
         SERVICE_PATH: ${{ inputs.service-path }}
         ENVIRONMENT: ${{ inputs.environment }}
-      run: node "$GITHUB_ACTION_PATH/verify.mjs" target
+      run: |
+        node "$GITHUB_ACTION_PATH/verify.mjs" target
+        bash "$GITHUB_ACTION_PATH/../require-result.sh" layout
 
     - name: Install cf and its closure from the repository's lockfile
       id: cf
@@ -93,4 +95,6 @@ runs:
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
         CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
         CF_BIN: ${{ steps.cf.outputs.bin }}
-      run: node "$GITHUB_ACTION_PATH/verify.mjs"
+      run: |
+        node "$GITHUB_ACTION_PATH/verify.mjs"
+        bash "$GITHUB_ACTION_PATH/../require-result.sh" checked

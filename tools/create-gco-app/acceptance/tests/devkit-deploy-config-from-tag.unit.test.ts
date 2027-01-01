@@ -307,7 +307,7 @@ describe('the route guard runs before any D1 migration', () => {
       readFileSync(path.join(DEVKIT_ROOT, '.github/actions/check-routes/action.yml'), 'utf-8'),
     ) as { runs: { steps: (Step & { if?: unknown })[] } };
     const last = action.runs.steps.at(-1);
-    expect(last?.run).toBe('node "$GITHUB_ACTION_PATH/../deploy-workers/route-guard.mjs" pre');
+    expect(last?.run?.split('\n')[0]).toBe('node "$GITHUB_ACTION_PATH/../deploy-workers/route-guard.mjs" pre');
     expect(action.runs.steps.filter((s) => s.if !== undefined)).toEqual([]);
   });
 
