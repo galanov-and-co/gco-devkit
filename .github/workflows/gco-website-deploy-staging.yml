@@ -127,6 +127,13 @@ jobs:
           echo "package-name=$PACKAGE_NAME" >> $GITHUB_OUTPUT
           echo "tag-name=$TAG_NAME" >> $GITHUB_OUTPUT
 
+      - name: Require the release of that version
+        uses: galanov-and-co/gco-devkit/.github/actions/require-release-tag@v1
+        with:
+          tag: ${{ steps.validate.outputs.tag-name }}
+          service-path: ${{ inputs.website-path }}
+          version: ${{ steps.validate.outputs.version }}
+
   deploy-website-staging:
     name: Deploy Website to Staging
     needs: validate-inputs
@@ -177,7 +184,7 @@ jobs:
       - name: Checkout at release tag
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.validate-inputs.outputs.tag-name }}
+          ref: refs/tags/${{ needs.validate-inputs.outputs.tag-name }}
 
       - name: Download release artifacts
         env:

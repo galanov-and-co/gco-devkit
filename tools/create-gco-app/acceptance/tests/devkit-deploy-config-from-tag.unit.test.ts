@@ -6,10 +6,12 @@
  * reusables checked out whatever ref the dispatch ran on, so a production deploy of
  * `frontend-nightale-v1.6.0` used the routes on `main`. These rows pin:
  *
- * - every checkout in `gco-website-deploy-production.yml` carries `inputs.release_tag`;
+ * - every checkout in `gco-website-deploy-production.yml` carries `refs/tags/` and `inputs.release_tag`, the full
+ *   name, which only a tag has;
  * - every checkout after `validate-inputs` in `gco-website-deploy-staging.yml` carries
- *   the tag that job resolved, and that job refuses a tag that does not exist (run
+ *   the tag that job resolved, in full too, and that job refuses a tag that does not exist (run
  *   against a real git remote);
+ * - the same for every checkout after `validate` in `gco-workers-deploy.yml`;
  * - each deploy job declares `environment:`;
  * - the production reusable runs `gco-doctor` for production on that release before the scan, and a failure of either
  *   stops the upload;
@@ -76,7 +78,7 @@ describe('config from the tag', () => {
       for (const step of checkouts(job)) {
         found.push(jobId);
         expect(step.with?.['ref'], `${PRODUCTION} job ${jobId}: checkout has no tag ref`).toBe(
-          '${{ inputs.release_tag }}',
+          'refs/tags/${{ inputs.release_tag }}',
         );
       }
     }
@@ -86,19 +88,13 @@ describe('config from the tag', () => {
     );
   });
 
-  it('every staging checkout after validate-inputs checks out the resolved tag', () => {
-    const wf = workflow(STAGING);
-    let count = 0;
-    for (const [jobId, job] of Object.entries(wf.jobs)) {
-      if (jobId === 'validate-inputs') continue;
-      for (const step of checkouts(job)) {
-        count += 1;
-        expect(step.with?.['ref'], `${STAGING} job ${jobId}: checkout has no tag ref`).toBe(
-          '${{ needs.validate-inputs.outputs.tag-name }}',
-        );
-      }
-    }
-    expect(count).toBeGreaterThan(0);
+  it.each([
+    [STAGING, 'validate-inputs', 'refs/tags/${{ needs.validate-inputs.outputs.tag-name }}', 1],
+    [WORKERS, 'validate', 'refs/tags/${{ needs.validate.outputs.tag }}', 3],
+  ])('every checkout in %s after %s checks out the resolved tag', (rel, first, ref, expected) => {
+    const later = Object.entries(workflow(rel).jobs).filter(([jobId]) => jobId !== first);
+    const refs = later.flatMap(([, job]) => checkouts(job).map((step) => step.with?.['ref']));
+    expect(refs).toEqual(Array(expected).fill(ref));
   });
 });
 

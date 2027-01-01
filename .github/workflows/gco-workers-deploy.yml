@@ -207,7 +207,7 @@ jobs:
           echo "Checking release $TAG exists..."
 
           if ! gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
-            echo "::error::Release $TAG not found"
+            echo "::error::Release $TAG not found, or still a draft: its release run publishes it once its files are attached"
             echo "Available releases:"
             gh release list --repo "$GH_REPO" --limit 10
             exit 1
@@ -225,6 +225,13 @@ jobs:
           fi
 
           echo "Release $TAG found with artifact $ARTIFACT_NAME"
+
+      - name: Require the release of that version
+        uses: galanov-and-co/gco-devkit/.github/actions/require-release-tag@v1
+        with:
+          tag: ${{ steps.meta.outputs.tag }}
+          service-path: ${{ inputs.service-path }}
+          version: ${{ inputs.version }}
 
   migrate-d1:
     name: Apply D1 Migrations (${{ inputs.environment }})
@@ -274,7 +281,7 @@ jobs:
       - name: Checkout at release tag
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.validate.outputs.tag }}
+          ref: refs/tags/${{ needs.validate.outputs.tag }}
 
       # Before the migration: a deploy the route or the class guard refuses must change nothing, the database
       # included. `deploy-workers` checks again before it uploads.
@@ -329,7 +336,7 @@ jobs:
       - name: Checkout at release tag
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.validate.outputs.tag }}
+          ref: refs/tags/${{ needs.validate.outputs.tag }}
 
       - name: Download and verify artifact integrity
         uses: galanov-and-co/gco-devkit/.github/actions/verify-artifact-integrity@v1
@@ -413,7 +420,7 @@ jobs:
       - name: Checkout at release tag
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.validate.outputs.tag }}
+          ref: refs/tags/${{ needs.validate.outputs.tag }}
 
       - name: Download and verify artifact integrity
         uses: galanov-and-co/gco-devkit/.github/actions/verify-artifact-integrity@v1

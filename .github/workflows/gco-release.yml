@@ -163,3 +163,23 @@ jobs:
             esac || { echo "::warning title=Auto-merge not set::GitHub refused the change on $url ($state)"; continue; }
             echo "Auto-merge set on $url (before: $state)"
           done
+
+      # `gco-release-upload-artifacts.yml` publishes a draft within its 30 minutes, so one an hour old was left by a
+      # run that died, perhaps as `cancelled` (a timeout): this run says so. A repeat that finds nothing to release
+      # says so at once: it skips the upload jobs. Never in a run that cut a release: a red job would skip that
+      # release's upload jobs. The hour counts from the release's last change, where GitHub gives it: `created_at` is
+      # the date of the release's commit, so by that date a release cut long after its merge would count as old at once.
+      - name: Refuse a release left as a draft
+        if: steps.release.outputs.releases_created != 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          AUTHOR: ${{ steps.app-token.outputs.app-slug }}[bot]
+          MIN_AGE: ${{ github.run_attempt == 1 && '3600' || '0' }}
+        run: |
+          drafts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]
+            | select(.draft and .author.login == env.AUTHOR and now - (.updated_at // .created_at | fromdate) >= (env.MIN_AGE | tonumber))
+            | "\(.tag_name) \(.html_url)"')
+          [[ -n "$drafts" ]] || exit 0
+          echo "$drafts"
+          echo "::error title=Release left as a draft::$(cut -d' ' -f1 <<<"$drafts" | paste -sd' ' -). Re-run the failed jobs of the release run that cut it (not all jobs: that skips the upload), then this run. If the tag has a published release too, delete the draft."
+          exit 1

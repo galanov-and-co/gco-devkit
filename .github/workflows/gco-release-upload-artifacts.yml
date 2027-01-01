@@ -9,6 +9,11 @@ name: Shared Release - Upload Artifacts
 # Every image is published through the publish-image composite (`portfolio/rules/devops/cicd.md`
 # §11): an exact tag is never pushed twice, and each platform is pushed as <version>-<arch> and
 # joined under <version>.
+#
+# The last step publishes the release. A repository whose release-please config sets `draft` and
+# `force-tag-creation` gets its release as a draft, with its tag, so nobody sees it without its files. A run
+# that dies before the last step leaves the draft: re-run its failed jobs, and `gco-release.yml` goes red
+# until somebody does. Every path released must come through here, or its config sets `draft: false`.
 
 on:
   workflow_call:
@@ -332,11 +337,31 @@ jobs:
         if: steps.type.outputs.type == 'go' || steps.type.outputs.type == 'postgres'
         uses: docker/setup-buildx-action@v4
 
+      # A repeat after the image was pushed: publish-image refuses an exact tag that exists, so an image this
+      # commit already pushed for every platform is not built again. Any other image under the tag is left to
+      # that refusal.
+      - name: Look for the image of an earlier attempt
+        id: image
+        if: steps.type.outputs.type == 'go' || steps.type.outputs.type == 'postgres'
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          config=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Image}}' 2>/dev/null) || exit 0
+          if jq -e '[.. | objects | select(has("rootfs"))]
+            | (map(.config.Labels["org.opencontainers.image.revision"]) | unique) == [env.GITHUB_SHA]
+              and [env.PLATFORMS | splits("[,\\s]+") | select(. != "")] - map("\(.os)/\(.architecture)") == []' \
+            <<<"$config" >/dev/null; then
+            echo "$IMAGE:$VERSION was pushed by an earlier attempt from this commit"
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # `portfolio/rules/devops/cicd.md` §11, through the composite both devkit publishers share:
       # provenance and SBOM off, so every publisher pushes the same manifest shape; an existing
       # exact tag refused.
       - name: Publish the Go service image
-        if: steps.type.outputs.type == 'go'
+        if: steps.type.outputs.type == 'go' && steps.image.outputs.pushed != 'true'
         uses: galanov-and-co/gco-devkit/.github/actions/publish-image@v1
         with:
           image: ${{ steps.meta.outputs.image }}
@@ -344,12 +369,13 @@ jobs:
           platforms: ${{ inputs.platforms }}
           context: ${{ inputs.service-path }}
           file: ${{ inputs.service-path }}/Dockerfile
+          labels: org.opencontainers.image.revision=${{ github.sha }}
 
       # The migration image builds from the repository root: its Dockerfile copies the root
       # workspace files and the database package, then installs it with the registry
       # credential setup-node-pnpm wrote at NPM_CONFIG_USERCONFIG.
       - name: Publish the database package's migration image
-        if: steps.type.outputs.type == 'postgres'
+        if: steps.type.outputs.type == 'postgres' && steps.image.outputs.pushed != 'true'
         uses: galanov-and-co/gco-devkit/.github/actions/publish-image@v1
         with:
           image: ${{ steps.meta.outputs.image }}
@@ -357,4 +383,20 @@ jobs:
           platforms: ${{ inputs.platforms }}
           context: .
           file: ${{ inputs.service-path }}/Dockerfile
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           secret-files: npmrc=${{ env.NPM_CONFIG_USERCONFIG }}
+
+      # Last, once the files or the image are in place. A release published already stays as it is.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
+          if [[ "$draft" == "true" ]]; then
+            gh release edit "$TAG" --draft=false
+            echo "Published $TAG"
+          else
+            echo "$TAG is published already"
+          fi
