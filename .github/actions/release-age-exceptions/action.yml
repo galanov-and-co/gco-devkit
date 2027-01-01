@@ -14,4 +14,6 @@ runs:
 
     - name: Check the release-age exceptions
       shell: bash
-      run: node "${GITHUB_ACTION_PATH}/release-age-exceptions.mjs"
+      run: |
+        node "${GITHUB_ACTION_PATH}/release-age-exceptions.mjs"
+        bash "${GITHUB_ACTION_PATH}/../require-result.sh" checked

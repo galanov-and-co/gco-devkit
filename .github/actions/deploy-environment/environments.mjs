@@ -16,8 +16,10 @@
  * directory; its `environments-contract` unit test fails when the two differ.
  */
 
-import { appendFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import { writeOutputs } from '../step-output.mjs';
 
 export const ENVIRONMENT_CLASSES = Object.freeze({
   staging: 'staging',
@@ -36,7 +38,7 @@ export function unknownEnvironment(environment) {
   return `"${environment}" is not a deploy environment (${Object.keys(ENVIRONMENT_CLASSES).join(', ')})`;
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const environment = process.env.ENVIRONMENT ?? '';
   const cls = environmentClass(environment);
   if (cls === undefined) {
@@ -48,6 +50,6 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
     console.log(`::error::GITHUB_OUTPUT is not set, so the class of "${environment}" cannot be written`);
     process.exit(1);
   }
-  appendFileSync(process.env.GITHUB_OUTPUT, `class=${cls}\n`);
+  writeOutputs({ class: cls });
   console.log(`Environment ${environment} is ${cls}`);
 }

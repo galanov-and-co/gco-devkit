@@ -11,9 +11,10 @@
  * Every value arrives through the environment, none through an expression in a `run:` body.
  */
 
-import { appendFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { appendFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
+import { writeOutputs } from '../../step-output.mjs';
 import { readyThenDeploy, type Classified } from './door.ts';
 import { resolveTag } from './resolve.ts';
 import { readSet, SetError, type Fetch, type Registry } from './set.ts';
@@ -46,7 +47,7 @@ function need(env: StepDeps['env'], name: string, what: string): string {
 function output(env: StepDeps['env'], values: Record<string, string>): void {
   const file = env['GITHUB_OUTPUT'];
   if (file === undefined || file === '') throw new StepError('GITHUB_OUTPUT is unset: this step runs on an Actions runner');
-  appendFileSync(file, Object.entries(values).map(([k, v]) => `${k}=${v}\n`).join(''));
+  writeOutputs(values, env);
 }
 
 function summary(env: StepDeps['env'], text: string): void {
@@ -187,7 +188,7 @@ export async function run(deps: StepDeps): Promise<number> {
   }
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const code = await run({
     env: process.env,
     print: (line) => {

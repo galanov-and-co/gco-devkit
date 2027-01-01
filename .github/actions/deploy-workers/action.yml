@@ -80,7 +80,9 @@ runs:
       env:
         ENVIRONMENT: ${{ inputs.environment }}
         DEPLOY_DIR: ${{ runner.temp }}/gco-cf-deploy
-      run: node "$GITHUB_ACTION_PATH/deploy-target.mjs"
+      run: |
+        node "$GITHUB_ACTION_PATH/deploy-target.mjs"
+        bash "$GITHUB_ACTION_PATH/../require-result.sh" layout
 
     # THE ABSENCE OF AN INSTALL IS LOAD-BEARING, AND SO IS THE FACT THAT THE
     # VERSION IS NOT WRITTEN DOWN HERE.
@@ -193,7 +195,9 @@ runs:
         ROUTE_CHANGE: ${{ inputs.route-change }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
         BUILD_OUTPUT: ${{ steps.target.outputs.config }}
-      run: node "$GITHUB_ACTION_PATH/route-guard.mjs" pre
+      run: |
+        node "$GITHUB_ACTION_PATH/route-guard.mjs" pre
+        bash "$GITHUB_ACTION_PATH/../require-result.sh" command
 
     # Fails before anything uploads when the deploy would lose a Durable Object class Cloudflare holds for the Worker
     # and `class-change` does not say so, or when reading those classes fails (class-guard.mjs). A Build Output
@@ -208,7 +212,9 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         CLASS_CHANGE: ${{ inputs.class-change }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
-      run: node "$GITHUB_ACTION_PATH/class-guard.mjs"
+      run: |
+        node "$GITHUB_ACTION_PATH/class-guard.mjs"
+        bash "$GITHUB_ACTION_PATH/../require-result.sh" checked
 
     # When the guard found the routes unchanged, takes them out of the config the deploy gets (leave-routes-out.mjs
     # says why): for wrangler a copy of the wrangler config (`config`), for cf the Build Output restored into the
@@ -346,7 +352,9 @@ runs:
         DEPLOY_LOG: ${{ runner.temp }}/gco-cf-deploy.log
         DEPLOY_DIR: ${{ steps.target.outputs.deploy-dir }}
         WORKER: ${{ steps.target.outputs.worker }}
-      run: node "$GITHUB_ACTION_PATH/read-back.mjs"
+      run: |
+        node "$GITHUB_ACTION_PATH/read-back.mjs"
+        bash "$GITHUB_ACTION_PATH/../require-result.sh" version-id
 
     # Live must now equal declared; a route wrangler's fallback left behind is named. A config
     # that declares no route is not compared (route-guard.mjs says why).
@@ -360,7 +368,9 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
         BUILD_OUTPUT: ${{ steps.target.outputs.config }}
-      run: node "$GITHUB_ACTION_PATH/route-guard.mjs" post
+      run: |
+        node "$GITHUB_ACTION_PATH/route-guard.mjs" post
+        bash "$GITHUB_ACTION_PATH/../require-result.sh" routes
 
     - name: Publish summary
       if: inputs.dry-run != 'true'

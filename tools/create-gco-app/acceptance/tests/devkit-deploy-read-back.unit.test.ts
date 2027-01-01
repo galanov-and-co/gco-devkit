@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { linkedActions, runActionStep } from '../harness/action-step.js';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const SCRIPT = path.join(DEVKIT_ROOT, '.github/actions/deploy-workers/read-back.mjs');
@@ -230,6 +231,36 @@ describe('read-back.mjs as the composite runs it', () => {
     expect(r.code, r.out).toBe(0);
     expect(r.args.trim().split('\n')).toEqual(['--yes', 'wrangler@0.0.0-test', 'deployments', 'status', '--env', 'staging', '--json']);
     expect(r.outputs).toBe(`version-id=${V}\ntargets=staging.nightale.co/*\n`);
+  });
+
+  it("the action's step, by a symlinked path, fails without a deploy and passes on the version it read back", async () => {
+    const actions = linkedActions(work);
+    const bin = mkdtempSync(path.join(work, 'step-'));
+    // It leaves an unfinished line in the output file, which it inherits.
+    writeFileSync(
+      path.join(bin, 'npx'),
+      `#!/usr/bin/env bash\nprintf 'tool=ok' >> "$GITHUB_OUTPUT"\ncat <<'JSON'\n${JSON.stringify(status([V, 100]))}\nJSON\n`,
+    );
+    chmodSync(path.join(bin, 'npx'), 0o755);
+    writeFileSync(path.join(bin, 'output.ndjson'), ndjson(DEPLOY));
+    const step = (file: string) =>
+      runActionStep(actions, 'deploy-workers', 'Read back the deployed version', {
+        cwd: work,
+        env: {
+          PATH: `${bin}:${process.env['PATH'] ?? ''}`,
+          OUTPUT_FILE: path.join(bin, file),
+          ENVIRONMENT: 'staging',
+          WRANGLER_SPEC: 'wrangler@0.0.0-test',
+        },
+        before: '',
+      });
+    const missing = await step('missing.ndjson');
+    expect(missing.out).toMatch(/^::error::Version read-back: wrangler's output file .* does not exist/m);
+    expect(missing).toMatchObject({ status: 1, outputs: '' });
+    expect(await step('output.ndjson')).toMatchObject({
+      status: 0,
+      outputs: `tool=ok\nversion-id=${V}\ntargets=staging.nightale.co/*\n`,
+    });
   });
 
   // Four attempts five seconds apart: a disagreeing status takes ~15 s to fail.

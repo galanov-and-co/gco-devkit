@@ -61,7 +61,9 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         CLASS_CHANGE: ${{ inputs.class-change }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
-      run: node "$GITHUB_ACTION_PATH/../deploy-workers/class-guard.mjs"
+      run: |
+        node "$GITHUB_ACTION_PATH/../deploy-workers/class-guard.mjs"
+        bash "$GITHUB_ACTION_PATH/../require-result.sh" checked
 
     - name: Check routes
       shell: bash
@@ -71,4 +73,6 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         ROUTE_CHANGE: ${{ inputs.route-change }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
-      run: node "$GITHUB_ACTION_PATH/../deploy-workers/route-guard.mjs" pre
+      run: |
+        node "$GITHUB_ACTION_PATH/../deploy-workers/route-guard.mjs" pre
+        bash "$GITHUB_ACTION_PATH/../require-result.sh" routes

@@ -59,11 +59,12 @@
  * routes bound: both modes then say the routes were not compared, never that they match.
  */
 
-import { appendFileSync, readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { environmentClass, unknownEnvironment } from '../deploy-environment/environments.mjs';
+import { writeOutputs } from '../step-output.mjs';
 import { ReaderError, effectiveConfig, findConfigFile, loadReader } from './wrangler-reader.mjs';
 
 export class GuardError extends Error {
@@ -417,10 +418,6 @@ export async function runGuard({
   return { lines, routes: declared };
 }
 
-function writeOutput(name, value) {
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
-}
-
 async function main() {
   const mode = process.argv[2];
   if (mode !== 'pre' && mode !== 'post') throw new GuardError('usage: route-guard.mjs pre|post');
@@ -450,14 +447,13 @@ async function main() {
     console.log(`Route guard (${mode}), config read by wrangler ${version}`);
   }
   for (const line of result.lines) console.log(line);
-  writeOutput('routes', result.routes.map((r) => r.pattern).join(', '));
+  writeOutputs({ routes: result.routes.map((r) => r.pattern).join(', ') });
   if (result.command !== undefined) {
-    writeOutput('command', result.command);
-    writeOutput('leave-routes-out', result.leaveRoutesOut);
+    writeOutputs({ command: result.command, 'leave-routes-out': result.leaveRoutesOut });
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   main().catch((error) => {
     const known = error instanceof GuardError || error instanceof ReaderError;
     const text = known ? error.message : String(error?.stack ?? error);

@@ -14,10 +14,12 @@
  *
  * Runs in the service directory. Environment: READER_DIR (from install-wrangler-reader.sh), ENVIRONMENT, CLASS_CHANGE
  * ('true' or anything else), CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (empty: looked up from the token), and
- * optionally CLOUDFLARE_API_BASE_URL (tests point it at a local server).
+ * optionally CLOUDFLARE_API_BASE_URL (tests point it at a local server). Writes the step output `checked` when it passes.
  */
-import { pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
+import { writeOutputs } from '../step-output.mjs';
 import { DEFAULT_API_BASE, EMPTY_TOKEN, GuardError, apiErrors, cloudflareGet } from './route-guard.mjs';
 import { ReaderError, findConfigFile, loadReader } from './wrangler-reader.mjs';
 
@@ -138,9 +140,10 @@ async function main() {
     api: { fetch: globalThis.fetch, token, base: baseUrl || DEFAULT_API_BASE },
   });
   console.log(`Class guard: ${line}`);
+  writeOutputs({ checked: true });
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   main().catch((error) => {
     const known = error instanceof GuardError || error instanceof ReaderError;
     const text = known ? error.message : String(error?.stack ?? error);

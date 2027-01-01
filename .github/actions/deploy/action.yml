@@ -87,4 +87,6 @@ runs:
         ACCESS_CLIENT_ID: ${{ inputs.access-client-id }}
         ACCESS_CLIENT_SECRET: ${{ inputs.access-client-secret }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
-      run: node "$GITHUB_ACTION_PATH/src/deploy.ts"
+      run: |
+        node "$GITHUB_ACTION_PATH/src/deploy.ts"
+        bash "$GITHUB_ACTION_PATH/../require-result.sh" 'outcome|images'

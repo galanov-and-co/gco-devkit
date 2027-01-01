@@ -35,11 +35,13 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { writeOutputs } from '../step-output.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -352,7 +354,7 @@ async function writeLayout() {
   const { deployTarget } = await import(pathToFileURL(path.join(HERE, '..', 'deploy-workers', 'deploy-target.mjs')).href);
   const { layout } = deployTarget(path.resolve(process.env.SERVICE_PATH || '.'), process.env.ENVIRONMENT ?? '');
   console.log(`Deploy layout: ${layout}`);
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `layout=${layout}\n`);
+  writeOutputs({ layout });
 }
 
 async function main() {
@@ -417,11 +419,12 @@ async function main() {
   }
   const failed = rows.filter((r) => r.result === 'fail');
   for (const row of failed) console.log(`::error::Verify ${row.check}: ${row.detail}`);
+  writeOutputs({ checked: true });
   // Exit explicitly: a handle left by a check must not turn a finished verification into a hang.
   process.exit(failed.length > 0 ? 1 : 0);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   main().catch((error) => {
     console.log(`::error::Verify: ${error?.message ?? error}`);
     process.exit(1);

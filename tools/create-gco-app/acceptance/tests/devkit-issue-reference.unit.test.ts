@@ -1070,7 +1070,7 @@ describe('the reusable pins the context name and carries the script itself', () 
     );
     expect(specifiers.length).toBeGreaterThan(0);
     expect(
-      specifiers.filter((specifier) => !specifier?.startsWith('node:')),
+      specifiers.filter((specifier) => !specifier?.startsWith('node:') && specifier !== '../step-output.mjs'),
       'the action runs no install step — a third-party import would fail at runtime, in a ' +
         'required merge gate',
     ).toEqual([]);

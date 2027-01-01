@@ -27,6 +27,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { linkedActions, runActionStep } from '../harness/action-step.js';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const SCRIPT = path.join(DEVKIT_ROOT, '.github/actions/verify-deployment/verify.mjs');
@@ -617,6 +618,32 @@ describe('verify.mjs as the composite runs it', () => {
     const { code, out } = await cli({ SITE_URL: `${origin}/admin/`, ENVIRONMENT: 'staging', SERVICE_PATH: service('cli-path') });
     expect(out).toMatch(/\| Status \| pass \| .*\/admin\/ answered 200 \|/);
     expect(code).toBe(0);
+  });
+
+  it("the action's step, by a symlinked path, fails on a check that failed and passes on none", async () => {
+    const actions = linkedActions(work);
+    const step = (environment: string) =>
+      runActionStep(actions, 'verify-deployment', 'Verify ${{ inputs.site-url }}', {
+        cwd: work,
+        env: { SITE_URL: `${origin}/`, ENVIRONMENT: environment, SERVICE_PATH: service('cli-step') },
+      });
+    site.headers = { 'x-robots-tag': 'noindex' };
+    const failed = await step('production');
+    expect(failed.out).toMatch(/^::error::Verify Indexing: /m);
+    expect(failed.status).toBe(1);
+    expect(await step('staging')).toMatchObject({ status: 0, outputs: 'checked=true\n' });
+  });
+
+  it("the action's step passes when the project hook leaves an unfinished line in the output file", async () => {
+    site.headers = { 'x-robots-tag': 'noindex' };
+    const hook = `#!/usr/bin/env bash\nprintf 'report=ok' >> "$GITHUB_OUTPUT"\n`;
+    const result = await runActionStep(linkedActions(work), 'verify-deployment', 'Verify ${{ inputs.site-url }}', {
+      cwd: work,
+      env: { SITE_URL: `${origin}/`, ENVIRONMENT: 'staging', SERVICE_PATH: service('cli-hook-output', hook) },
+      before: '',
+    });
+    expect(result.status, result.out).toBe(0);
+    expect(result.outputs).toBe('report=ok\nchecked=true\n');
   });
 
   it('refuses a site URL with a query or fragment, or no scheme', async () => {

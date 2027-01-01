@@ -14,6 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
+import { linkedActions, runActionStep } from '../harness/action-step.js';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const GUARD = path.join(DEVKIT_ROOT, '.github/actions/deploy-workers/class-guard.mjs');
@@ -308,6 +309,32 @@ describe('a deploy against the classes Cloudflare holds', () => {
     expect(out).toMatch(/^::error::Class guard: host-production: Room is missing from the config/m);
     expect(code).toBe(1);
     expect((await run(GUARD, dir, { ...environment, CLASS_CHANGE: 'true' })).code).toBe(0);
+  });
+
+  it.each([
+    ['check-routes', 'Check Durable Object classes'],
+    ['deploy-workers', 'Check Durable Object classes before the deploy'],
+  ])('the step of %s, by a symlinked path: a lost class fails it, a kept one passes it', async (action, step) => {
+    held = holds('Room');
+    const actions = linkedActions(work);
+    const guardStep = (next: string) =>
+      runActionStep(actions, action, step, {
+        cwd: service(next),
+        env: {
+          READER_DIR: work,
+          ENVIRONMENT: 'production',
+          CLASS_CHANGE: 'false',
+          CLOUDFLARE_API_TOKEN: 'test-token',
+          CLOUDFLARE_ACCOUNT_ID: 'acct1',
+          CLOUDFLARE_API_BASE_URL: base,
+        },
+      });
+    const lost = await guardStep('');
+    expect(lost.out).toMatch(/^::error::Class guard: host-production: Room is missing from the config/m);
+    expect(lost).toMatchObject({ status: 1, outputs: '' });
+    const kept = await guardStep(ROOM);
+    expect(kept.out).toContain('host-production keeps its Durable Object classes: Room.');
+    expect(kept).toMatchObject({ status: 0, outputs: 'checked=true\n' });
   });
 
   it('the action runs it before anything uploads, with `class-change` off by default', () => {

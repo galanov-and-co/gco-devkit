@@ -19,9 +19,11 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+
+import { writeOutputs } from '../step-output.mjs';
 
 export class ReadBackError extends Error {
   constructor(message) {
@@ -177,10 +179,6 @@ export async function readBack({ versionId, runStatus, parse = parseStatusOutput
   throw last;
 }
 
-function writeOutput(name, value) {
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
-}
-
 /** The Build Output path: `cf deploy`'s log, then `cf workers deployments list`, from the deploy directory. */
 async function mainCf() {
   const { CF_BIN: cf = '', DEPLOY_LOG: log = '', DEPLOY_DIR: cwd = '', WORKER: worker = '' } = process.env;
@@ -191,8 +189,7 @@ async function mainCf() {
   const runStatus = () => runStatusCommand(cf, ['workers', 'deployments', 'list', '--worker', worker], STATUS_TIMEOUT_MS, { cwd });
   await readBack({ versionId, runStatus, parse: cfLatestDeployment });
   console.log(`The latest deployment of ${worker} routes ${versionId} at 100%.`);
-  writeOutput('version-id', versionId);
-  writeOutput('targets', '');
+  writeOutputs({ 'version-id': versionId, targets: '' });
 }
 
 async function main() {
@@ -211,11 +208,10 @@ async function main() {
     runStatusCommand('npx', ['--yes', spec, 'deployments', 'status', '--env', environment, '--json']);
   await readBack({ versionId, runStatus });
   console.log(`The active deployment routes ${versionId} at 100%.`);
-  writeOutput('version-id', versionId);
-  writeOutput('targets', targets.join(', '));
+  writeOutputs({ 'version-id': versionId, targets: targets.join(', ') });
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   main().catch((error) => {
     const text = error instanceof ReadBackError ? error.message : String(error?.stack ?? error);
     for (const line of text.split('\n')) console.log(`::error::Version read-back: ${line}`);
