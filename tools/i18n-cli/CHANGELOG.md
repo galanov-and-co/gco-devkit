@@ -1,5 +1,12 @@
 # Changelog
 
+## [8.3.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v8.2.0...i18n-cli-v8.3.0) (2027-01-01)
+
+
+### Features
+
+* label new issues from-human or from-agent ([#2309](https://github.com/galanov-and-co/gco-devkit/issues/2309)) ([f3ad12f](https://github.com/galanov-and-co/gco-devkit/commit/f3ad12f7fd5baf788516928a18df8ce80bce73a7))
+
 ## [8.2.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v8.1.0...i18n-cli-v8.2.0) (2026-12-27)
 
 
