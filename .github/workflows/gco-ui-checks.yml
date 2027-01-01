@@ -49,8 +49,8 @@ jobs:
     name: UI Checks
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Sample: 62 successes of gco-ui-library's job, 2026-12-28 to 2027-01-01, longest 22.7 minutes, and one timeout kill
-    # at 30.3 minutes (job 164611048156), with 48 of its 781 comparisons left: doubled and rounded up to 5.
+    # Sample: 96 successes of gco-ui-library's job, 2026-12-28 to 2026-12-31, longest 22.7 minutes, and one timeout kill
+    # on 2027-01-01 at 30.3 minutes (job 164611048156), with 48 of its 781 comparisons left: doubled and rounded up to 5.
     timeout-minutes: 65
     strategy:
       fail-fast: false
