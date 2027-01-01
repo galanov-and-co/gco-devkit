@@ -236,7 +236,8 @@ describe('dependency sources', () => {
   // and Sentry parents declare glob ^13 (test-exclude 7: ^10). Each parent is
   // named by major, because without the `babel-plugin-istanbul@6>test-exclude`
   // floor the tree would also hold test-exclude 6, which calls glob 7's default
-  // export, which 14 dropped.
+  // export, which 15 lacks. GHSA-ph72-6qx5-m2gq affects glob 10.4.0 below 15.0.5,
+  // so no glob 14 is clear of it.
   // GHSA-c6wh-w8c3-cv3g affects every glob below 14.0.6, glob 7 included. A mobile app's
   // @react-native/jest-preset brings babel-jest 29 > babel-plugin-istanbul 6.1.1, and every
   // babel-plugin-istanbul up to 7.0.1 declares test-exclude ^6.0.0, whose glob ^7.1.4 has no fix.
@@ -263,24 +264,24 @@ describe('dependency sources', () => {
     }
   });
 
-  it('floors glob at the first release clear of GHSA-3g3m-2fjr-6pw4 and GHSA-c6wh-w8c3-cv3g under the mobile parents only', () => {
+  it('floors glob at the first release clear of GHSA-ph72-6qx5-m2gq and the earlier two under the mobile parents only', () => {
     const glob = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>glob'));
     expect(glob.map((o) => [o.selector, o.floor])).toEqual([
-      ['@jest/reporters@30>glob', '^14.0.6'],
-      ['jest-config@30>glob', '^14.0.6'],
-      ['jest-runtime@30>glob', '^14.0.6'],
-      ['@sentry/bundler-plugins@10>glob', '^14.0.6'],
-      ['test-exclude@7>glob', '^14.0.6'],
+      ['@jest/reporters@30>glob', '^15.0.5'],
+      ['jest-config@30>glob', '^15.0.5'],
+      ['jest-runtime@30>glob', '^15.0.5'],
+      ['@sentry/bundler-plugins@10>glob', '^15.0.5'],
+      ['test-exclude@7>glob', '^15.0.5'],
     ]);
     for (const { floor } of glob) {
-      for (const affected of ['7.2.3', '10.5.0', '13.0.7', '14.0.1', '14.0.5']) {
+      for (const affected of ['7.2.3', '10.5.0', '13.0.7', '14.0.5', '14.0.9', '15.0.4']) {
         expect(semver.satisfies(affected, floor)).toBe(false);
       }
-      expect(semver.satisfies('14.0.6', floor)).toBe(true);
+      expect(semver.satisfies('15.0.5', floor)).toBe(true);
     }
     // Non-vacuity of the parent range, read from the selector itself: the
     // test-exclude 7 the advisory reaches is in, and test-exclude 6, whose glob 7
-    // takes no import of glob 14, stays out (its own floor moves it to 7).
+    // takes no import of glob 15, stays out (its own floor moves it to 7).
     const testExcludeRange = /^test-exclude@([^>]+)>glob$/.exec(
       glob.find((o) => o.selector.startsWith('test-exclude@'))?.selector ?? '',
     )?.[1];
@@ -319,11 +320,30 @@ describe('dependency sources', () => {
     expect(semver.satisfies('0.21.2', '0.23')).toBe(false);
   });
 
+  // orval pins js-yaml 4.3.2 and miniflare pins ws 8.23.1, both exactly. GHSA-2xrw-5p2q-h55j affects js-yaml 4 below
+  // 4.3.3; GHSA-25qv-j4h4-x525 and GHSA-8862-65x6-997w affect ws 8 below 8.23.4.
+  it('floors js-yaml 4 and ws 8 above the versions orval and miniflare pin', () => {
+    const floors = DEPENDENCY_OVERRIDES.filter((o) => /^(js-yaml|ws)@/.test(o.selector));
+    expect(floors.map((o) => [o.selector, o.floor])).toEqual([
+      ['js-yaml@4', '^4.3.3'],
+      ['ws@8', '^8.23.4'],
+    ]);
+    for (const [floor, pinned, fixed] of [
+      ['^4.3.3', '4.3.2', '4.3.3'],
+      ['^8.23.4', '8.23.1', '8.23.4'],
+    ] as const) {
+      expect(semver.satisfies(pinned, floor)).toBe(false);
+      expect(semver.satisfies(fixed, floor)).toBe(true);
+    }
+  });
+
   // Every shape `overridesFor` can be asked about, measured on a gated,
   // lockfile-only resolution per shape. ESLint's minimatch: every component and
   // every database lints with ESLint 10, a bare root does not. @expo/fingerprint,
   // and the Jest and Sentry glob parents and react-native-svg's css-select: a
   // mobile app only. svgo's (through astro) and htmlparser2's: a website only.
+  // js-yaml's (through orval): an HTTP worker, a go service and a mobile app. ws's
+  // (through miniflare): a website, either kind of worker and a D1 database.
   const ESLINT = [
     'eslint@10>minimatch',
     '@eslint/config-array@0.23>minimatch',
@@ -343,22 +363,25 @@ describe('dependency sources', () => {
     '@types/jsdom@21>parse5',
   ];
   const WEBSITE = ['svgo@4>css-what', 'svgo@4>css-select', 'htmlparser2@9>domutils'];
+  const JS_YAML = 'js-yaml@4';
+  const WS = 'ws@8';
   it.each([
     ['nothing', [], [], []],
     ['a postgres database alone', [], [{ type: 'postgres' }], ESLINT],
-    ['a d1 database alone', [], [{ type: 'd1' }], ESLINT],
-    ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], ESLINT],
-    ['a worker alone', [{ type: 'worker' }], [], ESLINT],
-    ['a worker and a d1 database', [{ type: 'worker' }], [{ type: 'd1' }], ESLINT],
-    ['a mobile app alone', [{ type: 'mobile' }], [], [...ESLINT, ...EXPO]],
+    ['a d1 database alone', [], [{ type: 'd1' }], [...ESLINT, WS]],
+    ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], [...ESLINT, WS]],
+    ['a worker alone', [{ type: 'worker' }], [], [...ESLINT, JS_YAML, WS]],
+    ['a host of Durable Objects alone', [{ type: 'worker', role: 'durable-object' }], [], [...ESLINT, WS]],
+    ['a worker and a d1 database', [{ type: 'worker' }], [{ type: 'd1' }], [...ESLINT, JS_YAML, WS]],
+    ['a mobile app alone', [{ type: 'mobile' }], [], [...ESLINT, ...EXPO, JS_YAML]],
     [
       'a website and a postgres database',
       [{ type: 'website' }],
       [{ type: 'postgres' }],
-      [...ESLINT, ...WEBSITE],
+      [...ESLINT, ...WEBSITE, WS],
     ],
-    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], ESLINT],
-    ['a go service alone', [{ type: 'go' }], [], ESLINT],
+    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], [...ESLINT, JS_YAML, WS]],
+    ['a go service alone', [{ type: 'go' }], [], [...ESLINT, JS_YAML]],
   ] as const)('overridesFor %s', (_label, components, databases, selectors) => {
     expect(overridesFor(components, databases).map((o) => o.selector)).toEqual(selectors);
   });

@@ -192,6 +192,12 @@ export const CATALOG_OVERRIDES: readonly { selector: string; name: string }[] = 
   { selector: '@galanov-and-co/i18n-cli>@galanov-and-co/i18n', name: '@galanov-and-co/i18n' },
 ];
 
+/** What a floor reads of a component. `role` tells a worker that hosts Durable Objects from one that serves HTTP. */
+export interface FlooredComponent {
+  type: string;
+  role?: string;
+}
+
 /**
  * A top-level `overrides` entry emitted into the generated workspace: an
  * emergency vulnerability floor under portfolio/rules/frontend/security.md §3,
@@ -228,14 +234,14 @@ export interface DependencyOverride {
    * `check-overrides.yml --apply` strips it.
    */
   appliesTo: (
-    components: readonly { type: string }[],
+    components: readonly FlooredComponent[],
     databases: readonly { type: string }[],
   ) => boolean;
 }
 
 /** A component or any database: every shape whose packages lint with ESLint. */
 const anyComponentOrDatabase = (
-  components: readonly { type: string }[],
+  components: readonly FlooredComponent[],
   databases: readonly { type: string }[],
 ): boolean => components.length > 0 || databases.length > 0;
 
@@ -290,7 +296,7 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
   // `@jest/reporters`, `jest-config` and `jest-runtime` 30.5 and
   // `@sentry/bundler-plugins` 10.75 at ^13, `test-exclude` 7 (Jest's coverage,
   // through babel-plugin-istanbul) at ^10. Each is versioned: test-exclude 6
-  // calls glob 7's default export, which glob 14 dropped, so its glob 7 is
+  // calls glob 7's default export, which glob 15 lacks, so its glob 7 is
   // cleared by moving test-exclude 6 itself to 7 (below).
   ...[
     '@jest/reporters@30',
@@ -300,21 +306,23 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     'test-exclude@7',
   ].map((parent): DependencyOverride => ({
     selector: `${parent}>glob`,
-    floor: '^14.0.6',
+    floor: '^15.0.5',
     reason:
-      'glob 14.0.6 is the first release clear of both GHSA-3g3m-2fjr-6pw4 (AbortSignal cancellation ' +
-      'bypass, glob 9.0.0 up to 14.0.2) and GHSA-c6wh-w8c3-cv3g (absolute `ignore` pattern bypassed ' +
-      'when root/cwd holds braces, every version below 14.0.6), and the parent ranges admit 13 or 10 only. Each parent ' +
+      'glob 15.0.5 is the first release clear of GHSA-3g3m-2fjr-6pw4 (AbortSignal cancellation bypass, 9.0.0 up to ' +
+      '14.0.2), GHSA-c6wh-w8c3-cv3g (absolute `ignore` pattern bypassed when root/cwd holds braces, below 14.0.6) ' +
+      'and GHSA-ph72-6qx5-m2gq (an `includeChildMatches: false` ignore built from an unescaped directory name, ' +
+      '10.4.0 below 15.0.5); 15.0.14, in range, also clears GHSA-w4g8-mp59-hhc3 (`childrenIgnored()` bypassed on a ' +
+      'literal path prefix). The parent ranges admit 13 or 10 only. Each parent ' +
       'calls only `glob()` or `glob.sync()` with `cwd`, `nodir`, `dot`, `posix`, `absolute`, `root`, ' +
-      '`windowsPathsNoEscape` and relative `ignore` patterns, which 14 keeps; 14 depends on ' +
-      'minimatch ^11, which clears GHSA-g3hv-75wg-m249 on the same path.',
+      '`windowsPathsNoEscape` and relative `ignore` patterns, which 15 keeps: it drops the stream functions. 15 ' +
+      'depends on minimatch ^11, which clears GHSA-g3hv-75wg-m249 on the same path.',
     expiry:
       parent === 'test-exclude@7'
         ? 'retire when a fresh, gated, override-free scaffold with a mobile app resolves no glob below ' +
-          '14.0.6 (GHSA-3g3m-2fjr-6pw4, GHSA-c6wh-w8c3-cv3g) under any test-exclude 7. test-exclude 7 declares glob ^10.4.1 and 8.0.0 ' +
+          '15.0.5 (GHSA-3g3m-2fjr-6pw4, GHSA-c6wh-w8c3-cv3g, GHSA-ph72-6qx5-m2gq) under any test-exclude 7. test-exclude 7 declares glob ^10.4.1 and 8.0.0 ' +
           'declares ^13.0.6, both inside it, so a parent move to test-exclude 8 re-scopes this floor ' +
           'to test-exclude@8 rather than retiring it.'
-        : `retire when a fresh, gated, override-free scaffold with a mobile app resolves ${parent} with glob >= 14.0.6.`,
+        : `retire when a fresh, gated, override-free scaffold with a mobile app resolves ${parent} with glob >= 15.0.5.`,
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   })),
   {
@@ -399,6 +407,31 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     expiry: `retire when no ${parent} in the tree declares parse5 below 8.1.1.`,
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   })),
+  {
+    // The orval of an API's OpenAPI package and of a mobile app's client.
+    selector: 'js-yaml@4',
+    floor: '^4.3.3',
+    reason:
+      'js-yaml 4.3.3 is the first 4.x release clear of GHSA-2xrw-5p2q-h55j (a crafted document exhausts the parser, ' +
+      '4.0.0 below 4.3.3). orval 8.57.0 (the newest) pins js-yaml 4.3.2 exactly.',
+    expiry: 'retire when the orval in the tree declares js-yaml >= 4.3.3.',
+    appliesTo: (components) =>
+      components.some(
+        (c) => c.type === 'go' || c.type === 'mobile' || (c.type === 'worker' && c.role !== 'durable-object'),
+      ),
+  },
+  {
+    // The miniflare of wrangler and @cloudflare/vitest-plugin.
+    selector: 'ws@8',
+    floor: '^8.23.4',
+    reason:
+      'ws 8.23.4 is the first 8.x release clear of GHSA-25qv-j4h4-x525 and GHSA-8862-65x6-997w (8.0.0 below 8.23.4) ' +
+      'and GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr (below 8.23.2): a peer exhausts memory or stops the process. ' +
+      'miniflare 5.20261217.1 (the newest) pins ws 8.23.1 exactly.',
+    expiry: 'retire when every miniflare in the tree declares ws >= 8.23.4.',
+    appliesTo: (components, databases) =>
+      components.some((c) => c.type === 'website' || c.type === 'worker') || databases.some((d) => d.type === 'd1'),
+  },
 ];
 
 /**
@@ -440,9 +473,15 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * create-gco-app 10.6.1 scaffold with a mobile app: 7.3.0, only under the
  * jsdom 26.1.0 and @types/jsdom 21.1.7 that jest-expo's jest-environment-jsdom
  * brings. They arrive with a mobile app only.
+ *
+ * The js-yaml and ws floors: measured on 2027-01-01 by an OSV scan of a fresh create-gco-app 13.2.1 scaffold per
+ * shape. An HTTP worker, a go service and a mobile app, internal or not, each resolve js-yaml 4.3.2 through orval
+ * 8.52.0; a worker that hosts Durable Objects, a website and a database alone do not. A website, either kind of
+ * worker and a D1 database each resolve ws 8.23.1 through miniflare; a go service, a mobile app and a Postgres
+ * database alone do not.
  */
 export function overridesFor(
-  components: readonly { type: string }[],
+  components: readonly FlooredComponent[],
   databases: readonly { type: string }[],
 ): DependencyOverride[] {
   return DEPENDENCY_OVERRIDES.filter((o) => o.appliesTo(components, databases));

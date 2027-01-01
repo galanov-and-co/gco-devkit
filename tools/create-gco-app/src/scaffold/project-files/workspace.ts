@@ -9,6 +9,7 @@ import {
   approvalsFor,
   BUILD_APPROVALS,
   DEPENDENCY_OVERRIDES,
+  type FlooredComponent,
   getDependencySources,
   overridesFor,
   PEER_ALLOWANCES,
@@ -229,7 +230,7 @@ function commentedEntry(selector: string, value: yaml.Scalar, reason: string, ex
  */
 export async function assertDependencyOverridesWritable(
   projectRoot: string,
-  components: readonly { type: string }[],
+  components: readonly FlooredComponent[],
   databases: readonly { type: string }[],
 ): Promise<void> {
   if (overridesFor(components, databases).length === 0) return;
@@ -252,7 +253,7 @@ export async function assertDependencyOverridesWritable(
  */
 export async function ensureDependencyOverrides(
   projectRoot: string,
-  components: readonly { type: string }[],
+  components: readonly FlooredComponent[],
   databases: readonly { type: string }[],
 ): Promise<void> {
   const overrides = overridesFor(components, databases);

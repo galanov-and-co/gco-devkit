@@ -148,6 +148,10 @@ const ESLINT_FLOORS = {
   '@typescript-eslint/typescript-estree>minimatch': '^11.0.10',
 };
 
+/** What orval pins below the fix, and what miniflare does. */
+const JS_YAML_FLOOR = { 'js-yaml@4': '^4.3.3' };
+const WS_FLOOR = { 'ws@8': '^8.23.4' };
+
 /**
  * A website also floors css-what and css-select under astro's svgo 4, and domutils under stylelint's htmlparser2 9.
  */
@@ -156,6 +160,7 @@ const WEBSITE_FLOORS = {
   'svgo@4>css-what': '^8.1.0',
   'svgo@4>css-select': '^7.0.0',
   'htmlparser2@9>domutils': '^4.1.2',
+  ...WS_FLOOR,
 };
 
 afterEach(async () => {
@@ -1222,28 +1227,30 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   // too. A website also floors astro's svgo 4 css-what (GHSA-2xp8-p559-r942) and
   // css-select, and htmlparser2 9's domutils (GHSA-67qx-9g9r-35qr). A mobile app also
   // floors react-native-svg's css-select, and moves babel-plugin-istanbul 6's test-exclude 6, whose glob 7
-  // carries GHSA-c6wh-w8c3-cv3g, to 7. The whole map is asserted, so a second, unplanned
+  // carries GHSA-c6wh-w8c3-cv3g, to 7. Whatever brings orval floors its js-yaml 4, and whatever brings miniflare its
+  // ws 8. The whole map is asserted, so a second, unplanned
   // override fails here as surely as a missing one.
   it.each<[string, Record<string, string[]>, Record<string, string>]>([
     ['a website', { website: ['main'] }, WEBSITE_FLOORS],
-    ['a worker', { worker: ['api'] }, ESLINT_FLOORS],
-    ['a go', { go: ['api'] }, ESLINT_FLOORS],
+    ['a worker', { worker: ['api'] }, { ...ESLINT_FLOORS, ...JS_YAML_FLOOR, ...WS_FLOOR }],
+    ['a go', { go: ['api'] }, { ...ESLINT_FLOORS, ...JS_YAML_FLOOR }],
     [
       'a mobile',
       { mobile: ['app'] },
       {
         ...ESLINT_FLOORS,
         '@expo/fingerprint>minimatch': '^11.0.10',
-        '@jest/reporters@30>glob': '^14.0.6',
-        'jest-config@30>glob': '^14.0.6',
-        'jest-runtime@30>glob': '^14.0.6',
-        '@sentry/bundler-plugins@10>glob': '^14.0.6',
-        'test-exclude@7>glob': '^14.0.6',
+        '@jest/reporters@30>glob': '^15.0.5',
+        'jest-config@30>glob': '^15.0.5',
+        'jest-runtime@30>glob': '^15.0.5',
+        '@sentry/bundler-plugins@10>glob': '^15.0.5',
+        'test-exclude@7>glob': '^15.0.5',
         'test-exclude@7>minimatch': '^11.0.10',
         'react-native-svg@15>css-select': '^7.0.0',
         'jsdom@26>parse5': '^8.1.1',
         '@types/jsdom@21>parse5': '^8.1.1',
         'babel-plugin-istanbul@6>test-exclude': '^7.0.2',
+        ...JS_YAML_FLOOR,
       },
     ],
   ])(
@@ -1315,8 +1322,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(
       overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
     ).toEqual(renderedOverridesBlock(expected));
-    expect(expected).toHaveLength(6);
-    expect(DEPENDENCY_OVERRIDES).toHaveLength(17);
+    expect(expected).toHaveLength(7);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(19);
   });
 
   it.each([
@@ -1344,7 +1351,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       const parsed = parseYaml(content) as { overrides?: Record<string, string> };
       expect(parsed.overrides).toEqual({
         ...CATALOG_OVERRIDES,
-        ...(type === 'worker' ? ESLINT_FLOORS : WEBSITE_FLOORS),
+        ...(type === 'worker' ? { ...ESLINT_FLOORS, ...JS_YAML_FLOOR, ...WS_FLOOR } : WEBSITE_FLOORS),
       });
       const expected = overridesFor([{ type }], []);
       expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
@@ -1353,9 +1360,9 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   );
 
   // gco-devkit#1172: a D1 and a Postgres database both lint with ESLint 10, so
-  // each brings its minimatch floors the way a component does.
+  // each brings its minimatch floors the way a component does. A D1 also brings miniflare, so its ws floor.
   it.each<[string, { d1?: string[]; postgres?: string[] }, Record<string, string> | undefined]>([
-    ['a d1', { d1: ['main'] }, ESLINT_FLOORS],
+    ['a d1', { d1: ['main'] }, { ...ESLINT_FLOORS, ...WS_FLOOR }],
     ['a postgres', { postgres: ['main'] }, ESLINT_FLOORS],
   ])(
     'create with %s database alone emits the expected overrides',
@@ -1400,7 +1407,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-    expect(parsed.overrides).toEqual({ ...CATALOG_OVERRIDES, ...ESLINT_FLOORS });
+    expect(parsed.overrides).toEqual({ ...CATALOG_OVERRIDES, ...ESLINT_FLOORS, ...WS_FLOOR });
     const expected = overridesFor([], [{ type: 'd1' }]);
     expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
   });
@@ -1469,12 +1476,12 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   // `absent` stands in for a project scaffolded before the floors reached it (or
   // one whose owner deleted them), and gets every floor its shape calls for;
   // `not-a-mapping` is refused before anything is written.
-  it.each<[string, { worker?: string[] }, { d1?: string[] }]>([
-    ['1+ components', { worker: ['api'] }, {}],
-    ['an existing d1', {}, { d1: ['main'] }],
+  it.each<[string, { worker?: string[] }, { d1?: string[] }, Record<string, string>]>([
+    ['1+ components', { worker: ['api'] }, {}, { ...ESLINT_FLOORS, ...JS_YAML_FLOOR, ...WS_FLOOR }],
+    ['an existing d1', {}, { d1: ['main'] }, { ...ESLINT_FLOORS, ...WS_FLOOR }],
   ])(
     'addDatabase postgres beside %s amends or refuses overrides',
-    async (_label, components, databases) => {
+    async (_label, components, databases, floors) => {
       for (const state of ['absent', 'not-a-mapping'] as const) {
         const targetDir = makeTargetDir();
         tempDirs.push(targetDir);
@@ -1502,7 +1509,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
         const parsed = parseYaml(await readText(wsPath)) as { overrides?: unknown };
         if (state === 'absent') {
           expect(result).not.toBeInstanceOf(Error);
-          expect(parsed.overrides).toEqual(ESLINT_FLOORS);
+          expect(parsed.overrides).toEqual(floors);
         } else {
           expect((result as Error).message).toBe(
             `${wsPath}: \`overrides\` is not a mapping, so the scaffold's entries cannot be added to it.`,
@@ -1540,7 +1547,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
       const content = await readText(wsPath);
       const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-      expect(parsed.overrides).toEqual(ESLINT_FLOORS);
+      expect(parsed.overrides).toEqual({ ...ESLINT_FLOORS, ...JS_YAML_FLOOR, ...WS_FLOOR });
       const expected = overridesFor([{ type: 'worker' }], [{ type: 'd1' }]);
       expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
     },
