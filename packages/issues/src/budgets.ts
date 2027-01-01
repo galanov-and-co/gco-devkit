@@ -87,7 +87,8 @@ function budget(
  * - `ready` — `--issue`: the item read and the write. `--all`: the resolver read that
  *   also answers the scan floor, the board pages, and ⌈N/50⌉ aliased promotions.
  * - `log` — the issue-id read and the comment.
- * - `add` — the item read (or it and the pull-request probe), the add, and the `Status` seed.
+ * - `add` — the item read (or it and the pull-request probe), the `from-human` label, the add,
+ *   and the `Status` seed.
  * - `link` — the one query that reads both ends, their board membership and the resolver;
  *   an add and a seed for each end that is off the board; `addSubIssue`.
  * - `list` — whichever read `query()` chooses: the board pages, or up to ten search pages
@@ -113,7 +114,7 @@ export const BUDGETS = {
   start: budget({ graphql: 2 }),
   ready: budget({ graphql: 2 }, { scanPages: true, perBatch: true }),
   log: budget({ graphql: 2 }),
-  add: budget({ graphql: 3 }),
+  add: budget({ graphql: 4 }),
   link: budget({ graphql: 6 }),
   list: budget({ search: 10 }, { scanPages: true }),
   migrate: budget({}, { perBatch: true, perBatchCalls: 2 }),

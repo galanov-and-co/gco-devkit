@@ -20,12 +20,16 @@ export const OWNER = 'galanov-and-co';
 export const PROJECT_ID = 'PVT_project6';
 export const TRIAGE_LABEL_ID = 'LA_needs_triage';
 export const ESCALATION_LABEL_ID = 'LA_needs_human';
+export const HUMAN_LABEL_ID = 'LA_from_human';
+export const AGENT_LABEL_ID = 'LA_from_agent';
 export const TODAY = '2026-08-14';
 
 /** The node id the double gives each declared label, by name. */
 const LABEL_IDS: Record<string, string> = {
   'needs-triage': TRIAGE_LABEL_ID,
   'needs-human': ESCALATION_LABEL_ID,
+  'from-human': HUMAN_LABEL_ID,
+  'from-agent': AGENT_LABEL_ID,
 };
 
 /**
@@ -303,7 +307,7 @@ export interface Board {
   /** The band print's occupants; defaults to the board's items carrying that band. */
   band?: ItemNode[];
   /** The capture lookup's repository; `null` for one that does not resolve. */
-  repository?: { id?: string; label?: { id: string } | null } | null;
+  repository?: { id?: string } | null;
   /** Whether a repository carries the `needs-triage` label. Default true. */
   triageLabel?: boolean;
   /** Label names the repository does NOT carry: `label(name:)` answers null for each. */
@@ -382,6 +386,16 @@ const LABEL_LOOKUP_PATTERN = /(l\d+): label\(name: "([^"]*)"\) \{ id \}/g;
 function repositoryCarries(board: Board, name: string): boolean {
   if (name === 'needs-triage' && board.triageLabel === false) return false;
   return !(board.missingLabels ?? []).includes(name);
+}
+
+/** The answer to every aliased label lookup one document carries. */
+function labelLookups(board: Board, query: string): Record<string, { id: string } | null> {
+  return Object.fromEntries(
+    [...query.matchAll(LABEL_LOOKUP_PATTERN)].map(([, alias = '', name = '']) => [
+      alias,
+      repositoryCarries(board, name) ? { id: LABEL_IDS[name] ?? `LA_${name}` } : null,
+    ]),
+  );
 }
 
 function matchingNodes({ query, nodes }: { query: string; nodes: readonly ItemNode[] }): ItemNode[] {
@@ -577,12 +591,7 @@ function answer(call: Call, board: Board): Partial<GhResult> {
     const found = Array.isArray(board.item) ? board.item : matchingNodes({ query, nodes });
     // One aliased `label(name:)` per label the caller named, answered by NAME — so a query
     // that asks for two gets two ids rather than one reused under both aliases.
-    const lookups = Object.fromEntries(
-      [...query.matchAll(LABEL_LOOKUP_PATTERN)].map(([, alias = '', name = '']) => [
-        alias,
-        repositoryCarries(board, name) ? { id: LABEL_IDS[name] ?? `LA_${name}` } : null,
-      ]),
-    );
+    const lookups = labelLookups(board, query);
     // Returned ONLY when the document selects it, exactly as GitHub does: a verb that stops
     // asking for the issue's labels must not keep reading them off the double.
     const carried = query.includes('labels(first:')
@@ -627,11 +636,8 @@ function answer(call: Call, board: Board): Partial<GhResult> {
       },
     });
   }
-  if (query.includes('{ id label(name:')) {
-    const repository =
-      board.repository === undefined
-        ? { id: 'R_portfolio', label: board.triageLabel === false ? null : { id: TRIAGE_LABEL_ID } }
-        : board.repository;
+  if (query.includes('{ id l0: label(name:')) {
+    const repository = board.repository === undefined ? { id: 'R_portfolio', ...labelLookups(board, query) } : board.repository;
     return queryReply({ repository });
   }
   const idOnly = /repository\(owner: "[\w.-]+", name: "([\w.-]+)"\) \{ issue\(number: (\d+)\) \{ id \} \}/.exec(query);

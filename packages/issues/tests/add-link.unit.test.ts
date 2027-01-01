@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
-import { callsTo, fieldWrites, issueId, issueNode, makeNode, mutations, run, type Board } from './helpers.js';
+import { callsTo, fieldWrites, HUMAN_LABEL_ID, issueId, issueNode, makeNode, mutations, run, type Board } from './helpers.js';
 
 describe('issues add', () => {
   it('adds an existing issue as a project item and seeds Status=Inbox', async () => {
@@ -90,6 +90,38 @@ describe('issues add', () => {
     expect(lines).toContain('gco-portfolio#3 was on the board with no Status; seeded Done — the issue is closed.');
   });
 
+  it('labels an issue entering with neither origin label from-human, before adding it', async () => {
+    const { code, calls, text } = await run(['add', '--issue', 'gco-wiki#99'], { issueLabels: ['needs-triage'] });
+    expect(code).toBe(EXIT_OK);
+    const [first] = mutations(calls);
+    expect(first?.query).toContain(`addLabelsToLabelable(input: { labelableId: "${issueId('gco-wiki', 99)}", labelIds: ["${HUMAN_LABEL_ID}"] })`);
+    expect(text).toContain('gco-wiki#99: labelled `from-human`.');
+  });
+
+  it('labels an issue on the board with no Status, which the web UI can produce', async () => {
+    const { calls } = await run(['add', '--issue', 'gco-portfolio#3'], { item: [makeNode({ fields: { Status: undefined } })] });
+    expect(callsTo(calls, 'addLabelsToLabelable')).toHaveLength(1);
+  });
+
+  it.each([['from-human'], ['from-agent']])('leaves an issue already labelled %s as it is', async (label) => {
+    const { code, calls } = await run(['add', '--issue', 'gco-wiki#99'], { issueLabels: [label], missingLabels: ['from-human'] });
+    expect(code).toBe(EXIT_OK);
+    expect(callsTo(calls, 'addLabelsToLabelable')).toEqual([]);
+  });
+
+  it('fails loud, adding nothing, when the repository carries no from-human label', async () => {
+    const { code, calls, text } = await run(['add', '--issue', 'gco-wiki#99'], { missingLabels: ['from-human'] });
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toContain('galanov-and-co/gco-wiki carries no `from-human` label');
+    expect(mutations(calls)).toEqual([]);
+  });
+
+  it('adds nothing when the label write is refused, so a re-run starts over', async () => {
+    const { code, calls } = await run(['add', '--issue', 'gco-wiki#99'], { refuseMutation: ['addLabelsToLabelable'] });
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(callsTo(calls, 'addProjectV2ItemById')).toEqual([]);
+  });
+
   it('fails loud rather than crashing when the add returns no item id', async () => {
     const { code, text } = await run(['add', '--issue', 'gco-wiki#99'], { addedItemId: null });
     expect(code).toBe(EXIT_CANNOT_RUN);
@@ -157,6 +189,7 @@ describe('issues link', () => {
     expect(code).toBe(EXIT_OK);
     expect(text).toContain(`${absent}: added at Status=Inbox`);
     expect(text).toMatch(/ungroomed until Groomed is stamped/);
+    expect(callsTo(calls, 'addLabelsToLabelable')).toEqual([]);
     expect(callsTo(calls, 'addProjectV2ItemById')).toHaveLength(1);
     expect(callsTo(calls, 'addSubIssue')).toHaveLength(1);
   });

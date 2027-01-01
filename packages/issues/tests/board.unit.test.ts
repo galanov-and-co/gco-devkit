@@ -217,7 +217,7 @@ describe('the query builders', () => {
   });
 
   it('sends free text as variables, never inlined into the document', () => {
-    const mutation = buildCreateIssueMutation({ repositoryId: 'R_1', labelId: 'LA_1', issueTypeId: 'IT_1' });
+    const mutation = buildCreateIssueMutation({ repositoryId: 'R_1', labelIds: ['LA_1', 'LA_2'], issueTypeId: 'IT_1' });
     expect(mutation).toContain('mutation($title: String!, $body: String!)');
     expect(mutation).toContain('title: $title, body: $body');
     expect(mutation).toContain('issueTypeId: "IT_1"');

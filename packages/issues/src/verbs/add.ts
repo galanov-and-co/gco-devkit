@@ -2,9 +2,9 @@ import { parseIssueRef, type IssueRef } from '../args.js';
 import { readItemText, type FlatItem } from '../board.js';
 import { ensureResolved, failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
 import { EXIT_OK, type ExitCode } from '../gh.js';
-import { fetchProjectItem, writeField } from '../items.js';
+import { fetchProjectItem, writeField, writeLabel } from '../items.js';
 import { buildAddItemMutation } from '../mutations.js';
-import { fieldName, statusPick } from '../schema/vocabulary.js';
+import { fieldName, originLabels, statusPick } from '../schema/vocabulary.js';
 
 /**
  * Put one issue on the board, or seed a status on a board item carrying none, or report the
@@ -108,31 +108,54 @@ export async function admit({
  * Seeds a status only when the item has none — `Inbox`, or `Done` for a closed issue — so
  * re-running this on an issue that is already being worked cannot knock it back to Inbox.
  *
+ * IT ALSO SAYS WHO FILED THE ISSUE. `capture` labels what it files, so an issue entering the
+ * board with neither origin label was filed by hand: it gets `from-human`. Written before the
+ * add, so a run that fails part-way is completed by running it again. An item already at a
+ * status is left alone.
+ *
  * RESOLVE BEFORE ADDING, and the order is the whole point. The add is a WRITE, while every
  * refusal is knowable only from a READ. Adding first put the refusal after the write it
  * should have prevented: a ref naming a PULL REQUEST resolves, the add boards it, the verb
  * refuses, and an item is left at an empty `Status` no view can see.
  */
 export async function add(context: VerbContext): Promise<ExitCode> {
-  const { flags, log } = context;
+  const { flags, log, schema } = context;
   const issue = parseIssueRef({ ref: flags['issue'], owner: context.owner });
   if (!issue.ok) {
     return refuse({ log, lines: ['issues add: --issue must be owner/repo#N, repo#N, or a URL.'] });
   }
   const itemText = [`issue: ${issue.owner}/${issue.label}`, 'intent: add to the project board'];
 
-  const found = await fetchProjectItem({ context, issue });
+  const { human, agent } = originLabels(schema);
+
+  const found = await fetchProjectItem({ context, issue, labels: [human] });
   if (!found.ok && !('refusal' in found)) return failLoud({ log, message: found.message, item: itemText });
   if (!found.ok && (found.reason !== 'not-on-board' || found.issueId === undefined)) {
     return refuse({ log, lines: found.refusal });
   }
 
-  return admit({
-    context,
-    issue,
-    issueId: found.ok ? found.issueId : String(found.issueId),
-    closed: found.ok ? found.issueClosed : found.issueClosed === true,
-    existing: found.ok ? found.item : null,
-    itemText,
-  });
+  const issueId = String(found.issueId);
+  const existing = found.ok ? found.item : null;
+  const entering = existing === null || (readItemText(existing, fieldName(schema, 'status')) ?? '') === '';
+  const carried = found.issueLabels ?? [];
+  const written: string[] = [];
+  if (entering && !carried.includes(human) && !carried.includes(agent)) {
+    const labelId = found.labelIds?.[human];
+    if (typeof labelId !== 'string') {
+      return failLoud({
+        log,
+        message: [
+          `issues add: ${issue.owner}/${issue.repo} carries no \`${human}\` label. Nothing was added.`,
+          '  `pnpm exec issues schema apply --apply` creates it.',
+        ],
+        item: itemText,
+      });
+    }
+    const labelled = await writeLabel({ context, issueId, labelId, name: human, apply: true });
+    if (!labelled.ok) return failLoud({ log, message: labelled.message, item: itemText });
+    log(`${issue.label}: labelled \`${human}\`.`);
+    written.push(`${issue.label}: labelled \`${human}\``);
+  }
+
+  return admit({ context, issue, issueId, closed: found.issueClosed === true, existing, itemText, written });
 }

@@ -59,9 +59,9 @@ describe('the shipped issue-schema.yaml', () => {
     ]);
   });
 
-  it('declares the eight-label target set and none of the retired labels', () => {
+  it('declares the ten-label target set and none of the retired labels', () => {
     const names = loadSchema().labels.map((label) => label.name);
-    expect(names).toEqual(['needs-triage', 'needs-human', 'no-issue', 'bot', 'dependencies', 'autorelease: pending', 'autorelease: tagged', 'language-qualification']);
+    expect(names).toEqual(['needs-triage', 'from-human', 'from-agent', 'needs-human', 'no-issue', 'bot', 'dependencies', 'autorelease: pending', 'autorelease: tagged', 'language-qualification']);
     // `trivial` and `expo-sdk` are on this list as RETIRED, not as renamed-away: `no-issue`
     // replaces the first and nothing replaces the second, and both old names must stay absent.
     for (const retired of ['needs-decision', 'watch', 'trivial', 'expo-sdk', 'ci', 'bug', 'enhancement']) {
@@ -76,6 +76,8 @@ describe('the shipped issue-schema.yaml', () => {
     const roles = Object.fromEntries(loadSchema().labels.map((label) => [label.key, label.roles]));
     expect(roles).toEqual({
       'needs-triage': [],
+      'from-human': [],
+      'from-agent': [],
       'needs-human': ['human-gated'],
       'no-issue': ['pr-check-exempt'],
       bot: ['pr-check-exempt'],

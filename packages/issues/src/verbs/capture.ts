@@ -1,5 +1,5 @@
 import { dedupeMatches, flagEnabled, renderCaptureBody, type DedupeCandidate } from '../args.js';
-import { RATE_LIMIT_SELECTION } from '../board.js';
+import { labelAlias, RATE_LIMIT_SELECTION } from '../board.js';
 import { ensureResolved, failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
 import { EXIT_OK, graphqlString, type ExitCode } from '../gh.js';
 import { writeField } from '../items.js';
@@ -9,6 +9,7 @@ import {
   defaultIssueType,
   fieldName,
   optionsWrittenBy,
+  originLabels,
   priorityPlaceholder,
   resolveChoice,
   statusPick,
@@ -47,22 +48,22 @@ export function dedupeSearchText({ title, owner }: { title: string; owner: strin
   return `( ${JSON.stringify(title)} ) state:open type:issue user:${owner}`;
 }
 
-/** The repository's node id and its triage label, plus the resolver when it is not loaded. */
+/** The repository's node id and the labels a capture applies, aliased in order, plus the resolver when it is not loaded. */
 export function buildCaptureLookupQuery({
   owner,
   repo,
-  label,
+  labels,
   extra = '',
 }: {
   owner: string;
   repo: string;
-  /** The triage label's display name, from the schema. */
-  label: string;
+  /** The labels' display names, from the schema. */
+  labels: readonly string[];
   extra?: string;
 }): string {
   return (
     `query { repository(owner: ${graphqlString(owner)}, name: ${graphqlString(repo)}) { ` +
-    `id label(name: ${graphqlString(label)}) { id } } ` +
+    `id ${labels.map((name, index) => `${labelAlias(index)}: label(name: ${graphqlString(name)}) { id } `).join('')}} ` +
     `${extra}${extra.length > 0 ? ' ' : ''}${RATE_LIMIT_SELECTION} }`
   );
 }
@@ -108,7 +109,7 @@ function incidentBand(context: VerbContext): { refusal: string[] } | { band: str
 }
 
 interface CaptureLookup {
-  repository?: { id?: string; label?: { id?: string } | null } | null;
+  repository?: ({ id?: string } & Record<string, unknown>) | null;
 }
 
 /**
@@ -144,6 +145,8 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
   if ('refusal' in incident) return refuse({ log, lines: incident.refusal });
   const incidentPriority = incident.band;
   const triage = triageLabel(schema);
+  const origin = originLabels(schema)[flagEnabled(flags['from-human']) ? 'human' : 'agent'];
+  const labels = [triage, origin];
   const statusField = fieldName(schema, 'status');
   const entry = statusPick(schema, { role: 'entry-state' }).name;
   const priorityField = fieldName(schema, 'priority');
@@ -208,7 +211,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
     query: buildCaptureLookupQuery({
       owner: repoOwner,
       repo: repoName,
-      label: triage,
+      labels,
       extra: context.resolver.selection(),
     }),
   });
@@ -232,16 +235,20 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
       item: itemText,
     });
   }
-  const labelId = repository?.label?.id;
-  if (typeof labelId !== 'string') {
-    return failLoud({
-      log,
-      message: [
-        `issues capture: ${nameWithOwner} carries no \`${triage}\` label, so a captured`,
-        '  item could not be marked as ungroomed. Nothing was created.',
-      ],
-      item: itemText,
-    });
+  const labelIds: string[] = [];
+  for (const [index, name] of labels.entries()) {
+    const id = (repository?.[labelAlias(index)] as { id?: unknown } | null | undefined)?.id;
+    if (typeof id !== 'string') {
+      return failLoud({
+        log,
+        message: [
+          `issues capture: ${nameWithOwner} carries no \`${name}\` label. Nothing was created.`,
+          '  `pnpm exec issues schema apply --apply` creates it.',
+        ],
+        item: itemText,
+      });
+    }
+    labelIds.push(id);
   }
 
   const resolved = await ensureResolved(context);
@@ -253,7 +260,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
 
   const created = await runGraphql({
     context,
-    query: buildCreateIssueMutation({ repositoryId, labelId, issueTypeId: issueType.issueTypeId }),
+    query: buildCreateIssueMutation({ repositoryId, labelIds, issueTypeId: issueType.issueTypeId }),
     variables: { title, body },
   });
   const issue = created.ok
@@ -268,7 +275,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
   }
   const url = String(issue.url ?? '');
   // From here the issue EXISTS: every failure below names it, so nobody files it a second time.
-  const written = [`${url} was created, labelled \`${triage}\``];
+  const written = [`${url} was created, labelled \`${triage}\` and \`${origin}\``];
 
   const added = await runGraphql({
     context,
@@ -330,12 +337,12 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
         written,
       });
     }
-    log(`Captured ${url} — ${statusField}=${entry}, ${triage}, ${priorityField}=${incidentPriority} (incident), ${fieldName(schema, 'effort')} empty.`);
+    log(`Captured ${url} — ${statusField}=${entry}, ${triage}, ${origin}, ${priorityField}=${incidentPriority} (incident), ${fieldName(schema, 'effort')} empty.`);
     log('It is still ungroomed: rank it with `pnpm issues:set --issue <ref> --priority … --rationale "…"`.');
     return EXIT_OK;
   }
 
-  log(`Captured ${url} — ${statusField}=${entry}, ${triage}, ${priorityField} and ${fieldName(schema, 'effort')} empty.`);
+  log(`Captured ${url} — ${statusField}=${entry}, ${triage}, ${origin}, ${priorityField} and ${fieldName(schema, 'effort')} empty.`);
   log(`Groom it with \`pnpm issues:set --issue <ref> --priority ${priorityPlaceholder(schema)} --rationale "…"\`.`);
   return EXIT_OK;
 }

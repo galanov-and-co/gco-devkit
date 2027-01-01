@@ -539,7 +539,7 @@ describe('gco-i18n translate', () => {
     expect(posts).toEqual([]);
     expect(boarded).toEqual([]);
     expect(out.join('')).not.toContain('exclusion issue');
-    expect(err.join('')).toContain("gco-i18n: fr: exclusion issue: galanov-and-co/gco-devkit has no `language-qualification` or `needs-triage` label, so no issue was opened");
+    expect(err.join('')).toContain("gco-i18n: fr: exclusion issue: galanov-and-co/gco-devkit has no `language-qualification` or `needs-triage` or `from-agent` label, so no issue was opened");
   });
 
   describe('the exclusion issue of a language shipped again, its every key refused and the verdict "cannot": the record counts the entries left', () => {

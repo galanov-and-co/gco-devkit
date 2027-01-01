@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
-import { callsTo, fieldWrites, run, TRIAGE_LABEL_ID, type Board } from './helpers.js';
+import { AGENT_LABEL_ID, callsTo, fieldWrites, HUMAN_LABEL_ID, run, TRIAGE_LABEL_ID, type Board } from './helpers.js';
 
 const argv = [
   'capture',
@@ -29,7 +29,7 @@ describe('issues capture', () => {
     expect(code).toBe(EXIT_OK);
 
     const [create] = callsTo(calls, 'createIssue');
-    expect(create?.query).toContain(`labelIds: ["${TRIAGE_LABEL_ID}"]`);
+    expect(create?.query).toContain(`labelIds: ["${TRIAGE_LABEL_ID}", "${AGENT_LABEL_ID}"]`);
     expect(create?.query).toContain('issueTypeId: "IT_task"');
     expect(create?.variables['title']).toBe('Coverage gate is declared but never collected');
     expect(create?.variables['body']).toContain('The runner is green at 0%.');
@@ -135,6 +135,23 @@ describe('issues capture', () => {
     const { code, text, calls } = await run(argv, { triageLabel: false });
     expect(code).toBe(EXIT_CANNOT_RUN);
     expect(text).toContain('carries no `needs-triage` label');
+    expect(callsTo(calls, 'createIssue')).toEqual([]);
+  });
+
+  it.each([[['--from-human']], [['--from-human=true']]])('labels the issue from-human, not from-agent, with %s', async (flag) => {
+    const { code, text, calls } = await run([...argv, ...flag]);
+    expect(code).toBe(EXIT_OK);
+    expect(callsTo(calls, 'createIssue')[0]?.query).toContain(`labelIds: ["${TRIAGE_LABEL_ID}", "${HUMAN_LABEL_ID}"]`);
+    expect(text).toContain('needs-triage, from-human,');
+  });
+
+  it.each([
+    ['from-agent', []],
+    ['from-human', ['--from-human']],
+  ])('fails loud, creating nothing, when the repository carries no %s label', async (label, flag) => {
+    const { code, text, calls } = await run([...argv, ...flag], { missingLabels: [label] });
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toContain(`carries no \`${label}\` label`);
     expect(callsTo(calls, 'createIssue')).toEqual([]);
   });
 

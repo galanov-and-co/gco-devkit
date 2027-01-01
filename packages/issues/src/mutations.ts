@@ -123,17 +123,17 @@ export function buildAddItemMutation({
 /** Create an issue — replaces `gh issue create`. `$title` and `$body` are variables. */
 export function buildCreateIssueMutation({
   repositoryId,
-  labelId,
+  labelIds,
   issueTypeId,
 }: {
   repositoryId: string;
-  labelId: string;
+  labelIds: readonly string[];
   issueTypeId: string;
 }): string {
   return (
     'mutation($title: String!, $body: String!) { createIssue(input: { ' +
     `repositoryId: ${graphqlString(repositoryId)}, title: $title, body: $body, ` +
-    `labelIds: [${graphqlString(labelId)}], issueTypeId: ${graphqlString(issueTypeId)} }) ` +
+    `labelIds: [${labelIds.map(graphqlString).join(', ')}], issueTypeId: ${graphqlString(issueTypeId)} }) ` +
     '{ issue { id number url } } }'
   );
 }
@@ -149,8 +149,8 @@ export function buildAddCommentMutation({ subjectId }: { subjectId: string }): s
 /**
  * Apply a label to an EXISTING issue — replaces `gh issue edit --add-label`.
  *
- * `createIssue` carries `labelIds` of its own, so only `set --escalate` applies a label
- * after creation. GitHub takes a repeat application without complaint, so a retry costs a
+ * `createIssue` carries `labelIds` of its own, so only `set --escalate` and `add`
+ * apply a label after creation. GitHub takes a repeat application without complaint, so a retry costs a
  * request and changes nothing.
  */
 export function buildAddLabelMutation({
