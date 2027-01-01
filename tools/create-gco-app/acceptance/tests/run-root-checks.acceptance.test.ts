@@ -528,7 +528,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // which the checker reports as SKIPPED (a `link:` specifier has no floor to
       // compare against); those lines are the harness's. The template emits
       // the floors `overridesFor` gives this shape. Each decidable one (a bare
-      // or `name@range` key) must grade NEEDED; today the template emits none.
+      // or `name@range` key) must grade NEEDED.
       // Since gco-devkit#1172 it emits parent-scoped floors,
       // each graded `SKIPPED — undecidable`, and `catalog:` entries, which have no
       // floor to compare (`isCatalogEntry`). Anything else in the section is the
