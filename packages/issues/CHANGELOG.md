@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.0](https://github.com/galanov-and-co/gco-devkit/compare/issues-v3.2.3...issues-v3.3.0) (2027-01-01)
+
+
+### Features
+
+* label new issues from-human or from-agent ([#2309](https://github.com/galanov-and-co/gco-devkit/issues/2309)) ([f3ad12f](https://github.com/galanov-and-co/gco-devkit/commit/f3ad12f7fd5baf788516928a18df8ce80bce73a7))
+
 ## [3.2.3](https://github.com/galanov-and-co/gco-devkit/compare/issues-v3.2.2...issues-v3.2.3) (2026-12-14)
 
 
