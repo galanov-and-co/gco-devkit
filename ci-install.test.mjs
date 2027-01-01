@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, test } from 'node:test';
+import { after, afterEach, test } from 'node:test';
 
 import {
   ATTEMPTS,
@@ -30,7 +30,9 @@ import {
 
 const node = process.execPath;
 const hasProc = existsSync('/proc/self/stat');
-const tmp = () => mkdtempSync(join(tmpdir(), 'ci-install-'));
+const scratch = mkdtempSync(join(tmpdir(), 'ci-install-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+const tmp = () => mkdtempSync(join(scratch, 'case-'));
 /** Dead: no such process, or a zombie no init has reaped yet (a container whose pid 1 is this test). */
 const gone = (pid) => {
   try {
@@ -481,7 +483,7 @@ test('a cancelled wrapper takes the install it started with it', { timeout: 60_0
     { mode: 0o755 },
   );
   const wrapper = spawn(node, [join(import.meta.dirname, 'ci-install.mjs')], {
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    env: { ...process.env, RUNNER_TEMP: scratch, PATH: `${bin}:${process.env.PATH}` },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   let pnpm;

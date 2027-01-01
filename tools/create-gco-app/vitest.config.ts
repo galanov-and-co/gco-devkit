@@ -101,6 +101,7 @@ function templateSrcAlias(): Plugin {
 
 export default defineConfig({
   test: {
+    globalSetup: ['../../test-temp-folder.mjs'],
     reporters: [
       'default',
       new NoUnexpectedSkips({
