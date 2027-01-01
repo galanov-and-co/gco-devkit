@@ -5,6 +5,7 @@ export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
     testTimeout: 30000,
+    globalSetup: ['../../test-temp-folder.mjs'],
     reporters: ['default', new NoUnexpectedSkips()],
   },
 });

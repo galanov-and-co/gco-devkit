@@ -77,6 +77,7 @@ export function createWebsiteTestConfig(options: WebsiteTestConfigOptions): Vite
     test: {
       environment: 'jsdom',
       include: options.include,
+      globalSetup: ['./tests/setup/temp-folder.global-setup.ts'],
       setupFiles: options.setupFiles,
       coverage: {
         provider: 'istanbul',

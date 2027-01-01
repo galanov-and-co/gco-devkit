@@ -161,8 +161,10 @@ importers:
  * manifest + lockfile and REUSED across runs: `npm ci` deletes and rebuilds
  * `node_modules` every time, which is ~10s of network on a cold cache and is
  * wasted on every local `pnpm test` after the first. A change to either file
- * changes the key, so a Renovate bump always installs fresh.
+ * changes the key, so a Renovate bump always installs fresh. It is under
+ * `node_modules/.cache` because the temp folder goes when the run ends.
  */
+const INSTALL_CACHE_ROOT = path.join(PACKAGE_ROOT, 'node_modules', '.cache');
 const INSTALL_SENTINEL = '.npm-ci-completed';
 let installDir = '';
 let workspaceRoot = '';
@@ -187,9 +189,9 @@ function resolveTool(env: Record<string, string>): RunResult {
 }
 
 /**
- * Whether a cached install is whole. Not a directory test: macOS's periodic
- * `/var/folders` reaper deletes FILES by age and leaves the directory tree
- * standing, so a skeleton passed `existsSync(node_modules/<reader>)` and failed
+ * Whether a cached install is whole. Not a directory test: a cache
+ * cleaner can delete FILES and leave the directory tree standing, as macOS's
+ * `/var/folders` reaper did, so a skeleton passed `existsSync(node_modules/<reader>)` and failed
  * this file's resolver cases on every later run with that key (gco-devkit#460).
  * Only a whole install has both the sentinel written after `npm ci` returned 0
  * and a reader that imports from here — the resolution `resolve.mjs` performs.
@@ -268,7 +270,8 @@ beforeAll(async () => {
   const manifest = await readFile(RESOLVER_MANIFEST, 'utf-8');
   const lockfile = await readFile(RESOLVER_LOCKFILE, 'utf-8');
   const key = createHash('sha256').update(manifest).update(lockfile).digest('hex').slice(0, 16);
-  installDir = path.join(tmpdir(), `gco-resolve-locked-tool-${key}`);
+  await mkdir(INSTALL_CACHE_ROOT, { recursive: true });
+  installDir = path.join(INSTALL_CACHE_ROOT, `gco-resolve-locked-tool-${key}`);
 
   if (!cachedInstallIsWhole(installDir)) await installResolverDependencies();
   // Always the CURRENT script: only the dependency install is cached.
