@@ -232,7 +232,7 @@ describe('dependency sources', () => {
     ).toEqual([]);
   });
 
-  // GHSA-3g3m-2fjr-6pw4 affects glob 9.0.0 up to 14.0.2. Expo SDK 58's Jest 30
+  // GHSA-3g3m-2fjr-6pw4 affects glob 9.0.0 below 13.0.7. Expo SDK 58's Jest 30
   // and Sentry parents declare glob ^13 (test-exclude 7: ^10). Each parent is
   // named by major, because without the `babel-plugin-istanbul@6>test-exclude`
   // floor the tree would also hold test-exclude 6, which calls glob 7's default
@@ -264,7 +264,7 @@ describe('dependency sources', () => {
     }
   });
 
-  it('floors glob at the first release clear of GHSA-ph72-6qx5-m2gq and the earlier two under the mobile parents only', () => {
+  it('floors glob at the first release clear of GHSA-ph72-6qx5-m2gq under the mobile parents only', () => {
     const glob = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>glob'));
     expect(glob.map((o) => [o.selector, o.floor])).toEqual([
       ['@jest/reporters@30>glob', '^15.0.5'],

@@ -308,18 +308,17 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     selector: `${parent}>glob`,
     floor: '^15.0.5',
     reason:
-      'glob 15.0.5 is the first release clear of GHSA-3g3m-2fjr-6pw4 (AbortSignal cancellation bypass, 9.0.0 up to ' +
-      '14.0.2), GHSA-c6wh-w8c3-cv3g (absolute `ignore` pattern bypassed when root/cwd holds braces, below 14.0.6) ' +
-      'and GHSA-ph72-6qx5-m2gq (an `includeChildMatches: false` ignore built from an unescaped directory name, ' +
-      '10.4.0 below 15.0.5); 15.0.14, in range, also clears GHSA-w4g8-mp59-hhc3 (`childrenIgnored()` bypassed on a ' +
-      'literal path prefix). The parent ranges admit 13 or 10 only. Each parent ' +
+      'glob 15.0.5 is the first release clear of GHSA-ph72-6qx5-m2gq (an `includeChildMatches: false` ignore built ' +
+      'from an unescaped directory name, 10.4.0 below 15.0.5), and is clear of GHSA-3g3m-2fjr-6pw4 (AbortSignal ' +
+      'cancellation bypass, 9.0.0 below 13.0.7); 15.0.14, in range, also clears GHSA-w4g8-mp59-hhc3 ' +
+      '(`childrenIgnored()` bypassed on a literal path prefix, 9.2.0 below 15.0.14). The parent ranges admit 13 or 10 only. Each parent ' +
       'calls only `glob()` or `glob.sync()` with `cwd`, `nodir`, `dot`, `posix`, `absolute`, `root`, ' +
       '`windowsPathsNoEscape` and relative `ignore` patterns, which 15 keeps: it drops the stream functions. 15 ' +
       'depends on minimatch ^11, which clears GHSA-g3hv-75wg-m249 on the same path.',
     expiry:
       parent === 'test-exclude@7'
         ? 'retire when a fresh, gated, override-free scaffold with a mobile app resolves no glob below ' +
-          '15.0.5 (GHSA-3g3m-2fjr-6pw4, GHSA-c6wh-w8c3-cv3g, GHSA-ph72-6qx5-m2gq) under any test-exclude 7. test-exclude 7 declares glob ^10.4.1 and 8.0.0 ' +
+          '15.0.5 (GHSA-3g3m-2fjr-6pw4, GHSA-ph72-6qx5-m2gq) under any test-exclude 7. test-exclude 7 declares glob ^10.4.1 and 8.0.0 ' +
           'declares ^13.0.6, both inside it, so a parent move to test-exclude 8 re-scopes this floor ' +
           'to test-exclude@8 rather than retiring it.'
         : `retire when a fresh, gated, override-free scaffold with a mobile app resolves ${parent} with glob >= 15.0.5.`,
@@ -426,7 +425,7 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     floor: '^8.23.4',
     reason:
       'ws 8.23.4 is the first 8.x release clear of GHSA-25qv-j4h4-x525 and GHSA-8862-65x6-997w (8.0.0 below 8.23.4) ' +
-      'and GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr (below 8.23.2): a peer exhausts memory or stops the process. ' +
+      'and GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr (below 8.23.2): a peer blocks or stops the process, or exhausts its memory. ' +
       'miniflare 5.20261217.1 (the newest) pins ws 8.23.1 exactly.',
     expiry: 'retire when every miniflare in the tree declares ws >= 8.23.4.',
     appliesTo: (components, databases) =>
