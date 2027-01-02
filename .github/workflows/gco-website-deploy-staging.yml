@@ -93,6 +93,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The verify refuses such a URL too, but only once the upload is done.
+      - name: Check verify-url
+        if: inputs.verify-url != ''
+        env:
+          VERIFY_URL: ${{ inputs.verify-url }}
+        run: |
+          if [[ ! "$VERIFY_URL" =~ ^https?://[^/?#]+(/[^?#]*)?$ ]]; then
+            echo "::error::verify-url must be an origin such as https://staging.example.com, or an origin and a path such as https://staging.example.com/admin/ (found '$VERIFY_URL')"
+            exit 1
+          fi
+
       - name: Validate deployment inputs
         id: validate
         env:

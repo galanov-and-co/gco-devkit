@@ -22,7 +22,7 @@
  *   `config.PROD_SITE_URL` fallback stays an origin (its step is run with bash).
  */
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -404,5 +404,32 @@ describe('the production site to verify', () => {
     const query = resolve('https://example.com/admin/?x=1', 'https://example.com');
     expect(query.status).toBe(1);
     expect(query.log).toContain('verify-url must be an origin');
+  });
+});
+
+describe('a staging verify-url the verify would refuse is refused before the upload', () => {
+  const cases = [
+    { file: STAGING, job: 'validate-inputs', before: 'Validate deployment inputs', when: "inputs.verify-url != ''" },
+    {
+      file: '.github/workflows/gco-release-deploy-staging.yml',
+      job: 'deploy',
+      before: 'Derive release metadata',
+      when: "inputs.verify-url != '' && steps.route.outputs.target == 'workers' && steps.route.outputs.frontend == 'true'",
+    },
+  ];
+
+  it.each(cases)('$file', ({ file, job, before, when }) => {
+    const steps = workflow(file).jobs[job]?.steps ?? [];
+    const at = steps.findIndex((s) => s.name === 'Check verify-url');
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(steps[at + 1]?.name).toBe(before);
+    const step = steps[at]!;
+    expect(step.if).toBe(when);
+    expect(step.env).toEqual({ VERIFY_URL: '${{ inputs.verify-url }}' });
+    const check = (url: string): number | null =>
+      spawnSync('bash', ['-e', '-c', step.run ?? 'exit 9'], { env: { ...process.env, VERIFY_URL: url } }).status;
+    for (const url of ['https://staging.example.com', 'https://staging.example.com/admin/']) expect(check(url)).toBe(0);
+    for (const url of ['staging.example.com', 'https://staging.example.com/?x=1', 'https://staging.example.com/#a'])
+      expect(check(url)).toBe(1);
   });
 });
