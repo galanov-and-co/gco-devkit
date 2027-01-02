@@ -64,8 +64,9 @@ error, and a path no production route serves warns. Its `STAGING_SITE_URL` host 
 against the staging routes as a warning only. Hosts match case-insensitively, when equal,
 or by suffix when the pattern host begins with `*`; a scheme in front of a pattern is
 ignored. A website with neither a `wrangler.toml` nor a `cloudflare.config.ts` yet (before
-`pnpm mode:static` or `mode:ssr`) and a `wrangler.json(c)` are warnings; a Worker with no
-config is an error. Other environments are not checked.
+`pnpm mode:static` or `mode:ssr`) and a `wrangler.json(c)` alone are warnings; a Worker with
+no config is an error, and so is a `wrangler.json(c)` beside a `wrangler.toml`, in a rendered
+deployment too, since wrangler deploys the JSON. Other environments are not checked.
 
 An SSR website deploys its `cloudflare.config.ts` instead of a `wrangler.toml`, one build per
 mode. `deploy` resolves its `staging` and `production` cases as `astro build --mode <env>`

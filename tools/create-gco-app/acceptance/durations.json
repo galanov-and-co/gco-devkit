@@ -15,7 +15,7 @@
     "acceptance/tests/run-durable-object-checks.acceptance.test.ts": 135.7,
     "acceptance/tests/run-e2e-checks.acceptance.test.ts": 3008.8,
     "acceptance/tests/run-frontend-mode-switch.acceptance.test.ts": 834.4,
-    "acceptance/tests/run-frontend-modes.acceptance.test.ts": 833.3,
+    "acceptance/tests/run-frontend-modes.acceptance.test.ts": 207.2,
     "acceptance/tests/run-go-checks.acceptance.test.ts": 754.4,
     "acceptance/tests/run-host-callers.acceptance.test.ts": 333.0,
     "acceptance/tests/run-i18n-hy-e2e.acceptance.test.ts": 144.6,

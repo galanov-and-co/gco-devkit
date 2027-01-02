@@ -130,7 +130,7 @@ if (state.status === 'finished') {
     progress.
   - `wait({ timeoutMs, signal })` reads until the job is final: at once, then after `mediaPollMs` (1 s), doubling
     to `mediaPollMaxMs` (10 s). A failed read does not end it. At `timeoutMs` (default `mediaWaitMs`, 15 minutes)
-    it resolves `in_progress`, with `lastError` when a read failed; it rejects only on its signal.
+    it resolves `in_progress`, with `lastError` when the most recent read failed; it rejects only on its signal.
   - `cancel()` sends one cancel request ([below](#cancel)).
 
   A finished job's `files` are `ImageFile`s: `url`; `type`, as fal returned it, since the package converts
@@ -184,7 +184,9 @@ if (state.status === 'finished') {
 
   A status read answered with fal's error body, or 404 `{"status":"NOT_FOUND"}`, is followed by a result read,
   whose answer is the outcome. A result read answered with fal's error body ends the job `failed`. At either read,
-  401, 403 and 429 fail that read only: 401 and 403 are `auth`, 429 is `limit`. A 422 maps by its first
+  401, 403 and 429 fail that read only: 401 and 403 are `auth`, 429 is `limit`. A 403 that
+  says the account is locked until a top-up also carries `reason: 'account_needs_top_up'`, on the thrown error, on
+  `lastError` and on a run's `error` event, so a host tells it from a bad key. A 422 maps by its first
   `detail[].type`: `content_policy_violation` and `no_media_generated` are `refusal`, the rest `invalid`; another
   4xx is `invalid`, and a 5xx `transient`. A reply without fal's error body fails the read. A 429 or 503 that fails
   a request carries fal's `Retry-After`, seconds or an HTTP date, as `retryAfterMs`; a job's next poll then waits

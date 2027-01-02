@@ -78,6 +78,10 @@ export interface Store {
    * `null` answers its alias with no issue, as a history the token cannot read.
    */
   events: Record<string, StoreEvent[] | null>;
+  /** Bot configuration files GitHub refuses, as `<repository>/<alias>`: `null` in the data, an error beside it. */
+  refuseFiles?: string[];
+  /** The `type` of the error GitHub gives for every preset, each answered `null`. */
+  refusePresets?: string;
   /** Preset files by `owner/repo/path`. */
   presets: Record<string, string>;
   /**
@@ -112,6 +116,9 @@ export interface Store {
   /** Answer any call first; `undefined` falls through. */
   fail?: (call: Call) => Partial<GhResult> | undefined;
 }
+
+/** GitHub's message for a file the token may not read. */
+export const REFUSED = 'Resource not accessible by integration';
 
 const SYSTEM_FIELDS = [
   ['Title', 'TITLE'],
@@ -324,7 +331,7 @@ function answer(call: Call, store: Store): Partial<GhResult> {
     });
   }
   if (query.includes('repositories(first:')) {
-    return reply({
+    const listing = reply({
       organization: {
         repositories: {
           ...totalCount(store.totals?.repositories, store.repositories.length),
@@ -345,6 +352,13 @@ function answer(call: Call, store: Store): Partial<GhResult> {
         },
       },
     });
+    if (store.refuseFiles === undefined) return listing;
+    const errors = store.refuseFiles.map((entry) => {
+      const [name, alias = ''] = entry.split('/');
+      const index = store.repositories.findIndex((repository) => repository.name === name);
+      return { type: 'FORBIDDEN', path: ['organization', 'repositories', 'nodes', index, alias], message: REFUSED };
+    });
+    return { code: 1, stdout: JSON.stringify({ ...JSON.parse(String(listing.stdout)), errors }), stderr: `gh: ${REFUSED}` };
   }
   if (query.includes('p0: repository(')) {
     const data: Record<string, unknown> = {};
@@ -352,9 +366,11 @@ function answer(call: Call, store: Store): Partial<GhResult> {
       /(p\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\) \{ object\(expression: "HEAD:([^"]+)"\)/g,
     )) {
       const text = store.presets[`${owner}/${repo}/${file}`];
-      data[alias] = { object: text === undefined ? null : { text } };
+      data[alias] = store.refusePresets === undefined ? { object: text === undefined ? null : { text } } : null;
     }
-    return reply(data);
+    if (store.refusePresets === undefined) return reply(data);
+    const errors = Object.keys(data).map((alias) => ({ type: store.refusePresets, path: [alias], message: REFUSED }));
+    return { code: 1, stdout: JSON.stringify({ data, errors }), stderr: `gh: ${REFUSED}` };
   }
   return { code: 1, stderr: `unstubbed: ${query}` };
 }

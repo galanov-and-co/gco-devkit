@@ -27,8 +27,11 @@ export function workflowMarkProblem(file: string, text: string): string | undefi
   if (!isRelease(file)) {
     return first === WHOLE_FILE_MARK ? undefined : `line 1 is not "${WHOLE_FILE_MARK}"`;
   }
-  if (first !== RELEASE_BEGIN_MARK) return `line 1 is not "${RELEASE_BEGIN_MARK}"`;
-  return lines.some(isReleaseEndMark) ? undefined : `no line reads "${RELEASE_END_MARK}"`;
+  const missing = [
+    ...(first === RELEASE_BEGIN_MARK ? [] : [`line 1 is not "${RELEASE_BEGIN_MARK}"`]),
+    ...(lines.some(isReleaseEndMark) ? [] : [`no line reads "${RELEASE_END_MARK}"`]),
+  ];
+  return missing.length === 0 ? undefined : missing.join(', and ');
 }
 
 /** The refusal for an existing workflow file without its marks. */

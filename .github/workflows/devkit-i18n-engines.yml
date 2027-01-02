@@ -56,18 +56,16 @@ jobs:
   registry-engines:
     name: i18n registry engines
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true' }}
-    # runner-class: otherwise excluded (browser downloads)
-    #   The fleet image bakes only the chromium of its `ARG PLAYWRIGHT_VERSION`, and routes every
-    #   other Playwright download to a `.invalid` host (infra/how-to/operate-runner-fleet.md,
-    #   "Update the runner image and agent").
-    #   WebKit and Firefox cannot be installed there: job 108782534338 on `gco-runner-6-2` failed
-    #   with "getaddrinfo ENOTFOUND" at the browser download. Not credential-bearing:
+    # runner-class: otherwise excluded (Playwright's image)
+    #   The three browsers come in Playwright's image, about 1 GB to pull, which the fleet's boxes do not keep; their own
+    #   runner image has only Chromium and blocks every other Playwright download. Not credential-bearing:
     #   `contents: read` and no secret.
     runs-on: ubuntu-latest
     # reusable-workflows.md §13: 2 × the longest measured execution, rounded up to the next 5 minutes.
     # Sample: n = 2, the runs since the option sweep joined `test:engines`, both 2026-10-06 on
     # `ubuntu-latest`: job 112308372937 took 7 min 35 s and job 112332651570 18 min 27 s (the browser
     # install 11 min 40 s, `test:engines` 6 min 5 s). Maximum 18 min 27 s, doubled to 36 min 54 s.
+    # Both installed the browsers, which the job no longer does: measure it again once ten runs without that exist.
     timeout-minutes: 40
     steps:
       - name: Checkout
@@ -88,11 +86,20 @@ jobs:
       - name: Install packages/i18n and its workspace dependencies
         run: pnpm install --frozen-lockfile --filter "@galanov-and-co/i18n..."
 
-      - name: Install the probe engines and their browsers
+      - name: Install the probe engines
         working-directory: packages/i18n/probe-engines
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm exec playwright install --with-deps chromium webkit firefox
+        run: pnpm install --frozen-lockfile
 
       - name: Check workerd, Chromium, WebKit and Gecko against the committed record
-        run: pnpm -C packages/i18n test:engines
+        # In Playwright's image, which holds the browsers and the system packages they need: installing those here took
+        # as long as Ubuntu's package mirror did, up to the whole limit. The tag is the installed Playwright's version,
+        # so a bump of the pin moves both. Ubuntu 26.04 (`resolute`), since Linux WebKit reads the system's ICU: on
+        # 24.04's ICU 74 it does not claim the plurals of nso, st and tn, and the correctness suite fails.
+        run: |
+          playwright="$(node -p 'require("./packages/i18n/probe-engines/node_modules/playwright/package.json").version')"
+          docker run --rm --init --ipc=host \
+            -v "$PWD:$PWD" -w "$PWD/packages/i18n" \
+            -v "$(command -v node):/usr/local/bin/node:ro" \
+            -e CI -e GITHUB_ACTIONS \
+            "mcr.microsoft.com/playwright:v${playwright}-resolute" \
+            node --run test:engines

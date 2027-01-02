@@ -19,6 +19,11 @@
 // too, reporting a workflows refusal as an unreadable project. Apart, each refusal names the
 // surface it hit. Either one still fails the read: a surface not read shows nothing agrees.
 //
+// A REFUSED FILE IS NOT AN ABSENT ONE. GitHub answers both with `null`, and says which in the
+// reply's `errors`, so a refused bot configuration or preset fails the read. A preset's repository
+// the token cannot see is the exception: GitHub answers NOT_FOUND, as for one that does not exist,
+// so it is only noted.
+//
 // A BOT CONFIGURATION THAT DOES NOT PARSE is not store drift, so it does not fail the read; it
 // is returned as a note the CLI prints, because a config nobody can read names labels nobody
 // checks.
@@ -365,6 +370,24 @@ export async function readLiveStore({
   const repoTruncation = truncated('repositories', connection.totalCount, nodes.length);
   if (repoTruncation !== null) return { ok: false, message: repoTruncation };
 
+  if (listed.errors.length > 0) {
+    const refused = listed.errors.flatMap(({ path }) => {
+      const index = path?.find((part): part is number => typeof part === 'number');
+      const name = index === undefined ? undefined : connection.nodes?.[index]?.name;
+      if (name === undefined) return [];
+      const file = path?.map((part) => BOT_CONFIG_FILES[part as BotAlias]).find((entry) => entry !== undefined);
+      return [`  ${name}${file === undefined ? '' : `: ${file}`}`];
+    });
+    return {
+      ok: false,
+      message: [
+        `issues schema: could not read everything asked of the repositories of ${owner}, so nothing was compared.`,
+        ...new Set(refused),
+        ...listed.cause,
+      ],
+    };
+  }
+
   const repositories: LiveRepository[] = [];
   const repositoryIds = new Map<string, string>();
   const botLabels: LiveBotLabel[] = [];
@@ -400,6 +423,23 @@ export async function readLiveStore({
     const unique = [...new Map(presetUsers.map((user) => [`${user.preset.owner}/${user.preset.repo}/${user.preset.file}`, user.preset])).values()];
     const presets = await runGraphql({ context, query: buildPresetsQuery({ presets: unique }) });
     if (!presets.ok) return { ok: false, message: ['issues schema: could not read the Renovate presets the repositories extend.', ...presets.cause] };
+    // NOT_FOUND is a repository that does not exist or that the token cannot see, only noted below; any other error
+    // is a file not read.
+    const unread = presets.errors.filter((error) => error.type !== 'NOT_FOUND');
+    if (unread.length > 0) {
+      const refused = unread.flatMap(({ field }) => {
+        const preset = unique[Number(field?.slice(1))];
+        return preset === undefined ? [] : [`  ${preset.owner}/${preset.repo}: ${preset.file}`];
+      });
+      return {
+        ok: false,
+        message: [
+          'issues schema: could not read every Renovate preset the repositories extend, so nothing was compared.',
+          ...refused,
+          ...presets.cause,
+        ],
+      };
+    }
     const texts = unique.map((_, index) => (presets.data[`p${index}`] as { object?: Blob | null } | null)?.object?.text);
     for (const user of presetUsers) {
       const index = unique.findIndex(
@@ -411,7 +451,7 @@ export async function readLiveStore({
         continue;
       }
       try {
-        for (const label of renovateLabels(JSON.parse(text) as unknown).labels) {
+        for (const label of renovateLabels(JSON5.parse(text)).labels) {
           botLabels.push({ repository: user.repository, source: user.source, label });
         }
       } catch (error) {

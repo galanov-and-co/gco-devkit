@@ -1,11 +1,11 @@
 // `issues schema verify` and `issues schema apply` — maintenance and CI commands, invoked as
-// `pnpm exec issues schema …`, never given an `issues:*` script (plan, The Command Surface).
+// `pnpm exec issues schema …`, never given an `issues:*` script.
 //
 // EXIT CODES, following `tools/gh-repo-config/apply-main-ruleset.sh`:
 //
 // | Command | 0 | 1 | 2 |
 // |---|---|---|---|
-// | `verify` | the store matches, and no item's Status contradicts its issue | drift, both sides printed, or a status-drift line | could not run: the schema did not load, `gh` failed, a listing was partial, or a drifted item's history could not be read |
+// | `verify` | the store matches, and no item's Status contradicts its issue | drift, both sides printed, or a status-drift line | could not run: the schema did not load, `gh` failed, a listing was partial, or a drifted item's history could not be read; drift found before that is still printed |
 // | `apply` (dry run) | the plan was printed, and it closes every finding | the plan leaves a refused or reported finding | as above |
 // | `apply --apply` | every planned creation landed, and nothing was refused or reported | every planned creation landed, but a refused or reported finding remains | as above, or a creation failed |
 
@@ -107,6 +107,7 @@ async function verify(context: VerbContext): Promise<ExitCode> {
   const status = await readStatusDrift({ context, schema: spec });
   if (!status.ok) {
     for (const line of status.message) log(line);
+    if (drift.length > 0) log(`issues schema verify: the schema drift above (${drift.length} finding(s)) was found before the status read failed.`);
     return EXIT_CANNOT_RUN;
   }
   const { report } = status;

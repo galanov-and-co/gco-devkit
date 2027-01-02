@@ -303,7 +303,11 @@ function refusal(spec: string | undefined, floor: string, version: string): stri
 
 describe('first-party catalog floors', () => {
   it.each(REQUIRED)('$name is at or above $floor: $because', ({ name, floor, source }) => {
-    const { version } = JSON.parse(readFileSync(path.join(REPO, source), 'utf8')) as { version: string };
+    const { name: sourceName, version } = JSON.parse(readFileSync(path.join(REPO, source), 'utf8')) as {
+      name: string;
+      version: string;
+    };
+    expect(sourceName, source).toBe(name);
     expect(refusal(catalog[name], floor, version), `${name} ${catalog[name]} against ${source}`).toBeUndefined();
   });
 

@@ -2201,8 +2201,8 @@ export interface SeoReportSummary {
 
 /**
  * The summary `seo:check` wrote into a website's `.seo/`, or undefined when
- * it wrote none: the check saves it only after validating at least one page —
- * with no HTML under `dist/` it warns and exits 0 having written nothing.
+ * it wrote none: with no page to validate, the check exits 1 having written
+ * nothing.
  */
 export async function readSeoReport(websiteDir: string): Promise<SeoReportSummary | undefined> {
   let text: string;

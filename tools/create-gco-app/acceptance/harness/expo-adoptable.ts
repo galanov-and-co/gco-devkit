@@ -134,6 +134,8 @@ export interface ExpoAdoptableModule {
     now?: () => number;
     sleep?: (ms: number) => Promise<void>;
     cwd?: string;
+    pageSize?: number;
+    maxPages?: number;
   }) => Promise<number>;
 }
 

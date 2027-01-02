@@ -1,6 +1,6 @@
 // The log's event table as types, and the stream a run yields.
 import type { AuthMethod, Cost, Effort, ToolingLevel, Usage } from './contracts.js';
-import type { AttemptError, ErrorInfo, ErrorKind, SkippedHarness } from './errors.js';
+import type { AttemptError, ErrorInfo, ErrorKind, ErrorReason, SkippedHarness } from './errors.js';
 import type { JobMeta } from './jobs.js';
 
 /** The model a session was created on: a category, or the top session's exact model. */
@@ -167,6 +167,8 @@ export interface ErrorEvent {
   type: 'error';
   kind: ErrorKind;
   message: string;
+  /** As `ErrorInfo.reason`. */
+  reason?: ErrorReason;
   attempts: readonly AttemptError[];
   /**
    * When the breaker skipped a cell of the top session, on the top session's own error, or of any session of the

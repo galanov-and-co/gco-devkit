@@ -25,6 +25,7 @@ export function neverSent(thrown: unknown): boolean {
 export function unsent(error: AgentError): AgentError {
   if (error.sent === false) return error;
   return new AgentError(error.kind, error.message, {
+    ...(error.reason === undefined ? {} : { reason: error.reason }),
     ...(error.resetsAt === undefined ? {} : { resetsAt: error.resetsAt }),
     ...(error.retries === undefined ? {} : { retries: error.retries }),
     ...(error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs }),

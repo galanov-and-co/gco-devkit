@@ -3,7 +3,7 @@
 // share. Not for a host: a host imports the package's root and a harness package's factory.
 export type * from '../contracts.js';
 export type { BuiltHarness } from '../built.js';
-export { AgentError, ERROR_KINDS, type ErrorKind } from '../errors.js';
+export { AgentError, ERROR_KINDS, type ErrorKind, type ErrorReason } from '../errors.js';
 export { defaults } from '../declarations/defaults.js';
 export { claude } from '../declarations/claude.js';
 export { codex } from '../declarations/codex.js';

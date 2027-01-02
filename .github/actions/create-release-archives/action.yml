@@ -83,12 +83,11 @@ runs:
         # Show archive contents for verification
         echo ""
         echo "📁 Archive contents preview:"
-        set +o pipefail
-        tar -tzf "$VERSIONED_ARCHIVE" | head -10
-        PIPEFAIL_STATUS=$?
-        set -o pipefail
-        
-        if [[ $PIPEFAIL_STATUS -ne 0 && $PIPEFAIL_STATUS -ne 141 ]]; then
-            echo "❌ Archive verification failed"
+        # Each archive is listed whole before any of it is printed: in a pipe to `head`, tar's own failure is lost.
+        for ARCHIVE in "$LATEST_ARCHIVE" "$VERSIONED_ARCHIVE"; do
+          if ! CONTENTS="$(tar -tzf "$ARCHIVE")"; then
+            echo "::error::Archive verification failed: $ARCHIVE cannot be read back"
             exit 1
-        fi
+          fi
+        done
+        head -10 <<< "$CONTENTS"

@@ -245,6 +245,7 @@ class FakeSession implements HarnessSession {
       case 'error':
         this.emitError(
           new AgentError(step.kind, step.message ?? step.kind, {
+            ...(step.reason === undefined ? {} : { reason: step.reason }),
             ...(step.resetsAt ? { resetsAt: step.resetsAt } : {}),
             ...(step.retryAfterMs === undefined ? {} : { retryAfterMs: step.retryAfterMs }),
             ...(step.sent === false ? { sent: false as const } : {}),

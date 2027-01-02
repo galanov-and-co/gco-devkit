@@ -31,7 +31,6 @@
 // nobody can state. And the two rows above differ by one omitted field: the safe path and the
 // board-wiping path are the same mutation, so the refusal is what keeps a gate from being one
 // edit away from #36. Nothing in the migration needs an option add; the add is made by hand.
-// Lifting it is tracked as galanov-and-co/gco-devkit#396.
 
 import { batchAlias } from '../board.js';
 import { runGraphql, type VerbContext } from '../context.js';

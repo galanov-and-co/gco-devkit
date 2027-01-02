@@ -124,6 +124,14 @@ describe('classifyError', () => {
     }
   });
 
+  it('tells an account locked until a top-up from a bad key', () => {
+    const locked = '{"detail":"User is locked. Reason: TOP_UP"}';
+    for (const string of both(403, locked))
+      expect(classifyError(string)).toMatchObject({ kind: 'auth', reason: 'account_needs_top_up' });
+    expect(classifyError(WRONG_KEY).reason).toBeUndefined();
+    expect(classifyError(`500 ${locked}`).reason).toBeUndefined();
+  });
+
   it('reads the status only at the start of the string', () => {
     expect(classifyError('upstream said: 401 {"detail":"x"}').kind).toBe('unknown');
     expect(classifyError('4010 {"detail":"x"}').kind).toBe('unknown');

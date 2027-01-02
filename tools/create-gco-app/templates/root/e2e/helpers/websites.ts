@@ -55,6 +55,12 @@ export const WEBSITES: readonly Website[] = declared.map((component) => ({
   ).config.PROJECT_NAME,
 }));
 
+/** Whether the server renders the website's pages on request (`pnpm mode:ssr`), not the build (`pnpm mode:static`). */
+export function serverRendered(website: Website): boolean {
+  const mode = path.join(REPO_ROOT, website.dir, 'src', 'config', 'frontend-mode.ts');
+  return readFileSync(mode, 'utf8').includes('ssr-workers');
+}
+
 /** The website `.gco.spec.json` declares as `name`. */
 export function websiteNamed(name: string): Website {
   const website = WEBSITES.find((candidate) => candidate.name === name);

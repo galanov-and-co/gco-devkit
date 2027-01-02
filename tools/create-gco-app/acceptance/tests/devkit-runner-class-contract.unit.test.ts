@@ -48,10 +48,8 @@ const WORKFLOW_TEMPLATES = path.join(
 );
 
 /**
- * Hosted-only table, expanded to one entry per job. It is complete for this
- * repository: local direct entries are re-derived from the real workflows below.
- * Entries outside this repository are a ledger nothing here verifies, and it is
- * known to be incomplete (gco-devkit#793).
+ * Hosted-only table of this repository's jobs, one entry per job. Direct entries
+ * are re-derived from the real workflows below.
  */
 const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-website-ci.yml#performance_checks",
@@ -64,16 +62,8 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // only credential is a built-in token carrying `issues: write`. `issues` joined
   // DE13_WRITE_SCOPES with this workflow.
   "gco-mobile-expo-adoptable.yml#expo-adoptable",
-  // The caller, landing in nightale. Cross-repo entries are a
-  // durable LEDGER, not a derivation — `LOCAL_HOSTED_DIRECT` filters every entry
-  // carrying a `/` out before the on-disk comparison — so this row is a forward
-  // declaration made in the same change that publishes the reusable it calls.
-  "nightale/.github/workflows/expo-adoptable.yml#expo-adoptable",
-  // Not credential-bearing — `contents: read`, no secret — but it installs Playwright's WebKit
-  // and Firefox, and the fleet image bakes only the chromium of its `ARG PLAYWRIGHT_VERSION`
-  // and routes every other Playwright download to a `.invalid` host (operate-runner-fleet.md,
-  // "Update the runner image and agent"). Measured on the fleet: job 108782534338 failed with
-  // "getaddrinfo ENOTFOUND" at the browser download. Hosted by that exclusion.
+  // Not credential-bearing — `contents: read`, no secret — but it runs in Playwright's image,
+  // about 1 GB to pull, which the fleet's boxes do not keep; their own image has only Chromium.
   "devkit-i18n-engines.yml#registry-engines",
   // The same browsers, for the tests of `packages/headless-components`.
   "devkit-ci.yml#headless-components",
@@ -124,31 +114,6 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // Credential-bearing, pinned by its write-scoped built-in token: `contents: write`, with which it pushes a Renovate
   // branch's acceptance records.
   "devkit-renovate-records-push.yml#push",
-  "gco-infra/.github/workflows/runner-image.yml#build",
-  "gco-wiki/.github/workflows/release.yml#release-please",
-  "gco-wiki/.github/workflows/release.yml#publish-npm",
-  "gco-iam/.github/workflows/check-overrides.yml#check-overrides",
-  "gco-iam/.github/workflows/cleanup-storage.yml#cleanup",
-  "gco-iam/.github/workflows/fe-deploy-production.yml#deploy",
-  "gco-iam/.github/workflows/fe-deploy-staging.yml#deploy",
-  "gco-iam/.github/workflows/fe-generate-vrt-baselines.yml#generate",
-  "gco-iam/.github/workflows/release.yml#release",
-  "gco-iam/.github/workflows/release.yml#upload-release-artifacts",
-  "gco-iam/.github/workflows/release.yml#migrate-d1-staging",
-  "gco-iam/.github/workflows/release.yml#deploy-staging",
-  // The staging deploy moved out of release.yml into a workflow of its own, which
-  // release.yml#deploy-staging dispatches (a built-in token carrying `actions: write`).
-  "gco-iam/.github/workflows/deploy-staging.yml#deploy",
-  "gco-iam/.github/workflows/workers-deploy.yml#deploy",
-  "nightale/.github/workflows/check-overrides.yml#check-overrides",
-  "nightale/.github/workflows/cleanup-storage.yml#cleanup",
-  "nightale/.github/workflows/mobile-app-e2e-android.yml#e2e",
-  "nightale/.github/workflows/mobile-deploy.yml#deploy",
-  "nightale/.github/workflows/release.yml#release",
-  "nightale/.github/workflows/release.yml#upload-release-artifacts",
-  "nightale/.github/workflows/release.yml#deploy-staging",
-  "nightale/.github/workflows/deploy-staging.yml#deploy",
-  "nightale/.github/workflows/renovate.yml#renovate",
 ]);
 
 /**
@@ -184,7 +149,6 @@ const SLIM_JAVASCRIPT_ACTIONS = new Set([
 const LOCAL_HOSTED_DIRECT = new Set(
   [...HOSTED_ROUTE_CONTRACT].filter(
     (entry) =>
-      !entry.includes("/") &&
       entry !== "devkit-publish-manual.yml#publish" &&
       !entry.startsWith("devkit-release.yml#publish-"),
   ),
@@ -348,32 +312,29 @@ describe("reusable-owned runner routing — exact positive contract", () => {
   // 51 -> 53 and 49 -> 51: `gco-ui-checks.yml#checks` and `#report` joined, local fleet jobs.
   // 53 -> 54 and 51 -> 52: `gco-ui-library-ci.yml#quality` joined, a local fleet job.
   // 54 -> 53 and 52 -> 51: `gco-website-ci.yml#accessibility_tests` left.
-  it("pins the complete 53-job fleet map and re-derives all 51 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(53);
-    const expectedLocal = new Map(
-      [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
-    );
-    expect(expectedLocal.size).toBe(51);
+  // 53 -> 51: the rows of other repositories' jobs left.
+  it("pins the complete 51-job fleet map and re-derives every entry", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(51);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
     const problems: string[] = [...scanProblems];
     for (const routing of routings) {
       const identity = `${routing.workflowFile}#${routing.jobKey}`;
-      const expected = expectedLocal.get(identity);
+      const expected = FLEET_ROUTE_CONTRACT.get(identity);
       problems.push(...validateJobRouting(routing, expected));
       if (routing.route && routing.route !== "HOSTED")
         actualFleet.set(identity, routing.route);
     }
     expect(problems, problems.join("\n")).toEqual([]);
-    expect([...actualFleet].sort()).toEqual([...expectedLocal].sort());
+    expect([...actualFleet].sort()).toEqual([...FLEET_ROUTE_CONTRACT].sort());
   });
 
   it("keeps every local hosted exclusion literal, including Lighthouse after the split", async () => {
     // 57 -> 58: `gco-issues-schema-verify.yml#verify` joined, hosted for the two independent
     // reasons recorded beside its entry above.
-    // 58 -> 59: `devkit-i18n-engines.yml#registry-engines` joined, hosted because the fleet
-    // cannot install its browsers (recorded beside its entry above).
+    // 58 -> 59: `devkit-i18n-engines.yml#registry-engines` joined, hosted for the image
+    // its browsers come in (recorded beside its entry above).
     // 59 -> 58: `gco-issue-reference.yml#issue-reference` left for the fleet route: its
     // fork pull request exclusion cannot occur in a private repository with forking
     // disabled (gco-devkit#631).
@@ -383,9 +344,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // route (`# runner-class: fleet`), read in gco-wiki on 2026-10-06.
     // 59 -> 58: `gco-infra/.github/workflows/postgres-image.yml#build` left the ledger: the
     // workflow was deleted with the hub draft (gco-infra#498).
-    // 58 -> 62: the production deploy reusable's `#resolve` and `#deploy` joined, and the
-    // staging deploy callers gco-iam and nightale moved out of release.yml (recorded beside
-    // their entries above).
+    // 58 -> 62: the production deploy reusable's `#resolve` and `#deploy` joined (recorded
+    // beside their entries above); the other two were rows for other repositories' jobs.
     // 62 -> 60: `gco-go-deploy.yml#validate` and `#deploy` left with the reusable, deleted
     // once no repository called it.
     // 60 -> 61 -> 60: a one-off retag of vrt-runner's release parts joined and left with its
@@ -423,7 +383,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 67 -> 65: the website's screenshot comparison in the pinned image left, and the workflow that wrote its baselines.
     // 65 -> 63: `gco-publish-docker.yml#publish` and `devkit-release.yml#publish-docker` left; this repository publishes
     // no Docker image.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(63);
+    // 63 -> 39: the rows of other repositories' jobs left; no test here could read those workflows.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(39);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(

@@ -43,6 +43,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { compileFunction } from 'node:vm';
 import { parse as parseYaml } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
@@ -57,6 +58,7 @@ interface Step {
   if?: string;
   env?: Record<string, string>;
   run?: string;
+  with?: { script?: string };
 }
 
 /** One workflow step, located by name, with the two things this file needs from it. */
@@ -354,5 +356,130 @@ describe('gco-osv-scan.yml — Create Job Summary', () => {
     expect(result.stdout).toBe('');
     expect(result.stderr).toBe('');
     expect(await readFile(summaryFile, 'utf8')).toBe(heading + body + fence);
+  });
+});
+
+/** Semgrep's two presentation steps, for a scan that left no `semgrep.json`. */
+describe('gco-semgrep.yml — a scan with no results', () => {
+  const rows = [
+    { outcome: 'success', summary: 'The scan step succeeded but left no readable results. The scan result is unknown.', comment: '**No scan results** - The scan step succeeded' },
+    { outcome: 'failure', summary: 'The scan step failed and left no readable results. See its log.', comment: '**Scan failed** - The scan step failed' },
+    { outcome: 'skipped', summary: "The scan did not run (scan step outcome: 'skipped'). Nothing was measured.", comment: '**Scan did not run** - Nothing was measured.' },
+    { outcome: 'cancelled', summary: "The scan did not run (scan step outcome: 'cancelled'). Nothing was measured.", comment: '**Scan cancelled** - Nothing was measured.' },
+    { outcome: 'neutral', summary: "The scan step outcome was not recognised: 'neutral'. The scan result is unknown.", comment: "not recognised: 'neutral'" },
+  ] as const;
+
+  const commentStep = async (): Promise<Step> => {
+    const file = path.join(DEVKIT_ROOT, '.github/workflows/gco-semgrep.yml');
+    const doc = parseYaml(await readFile(file, 'utf8')) as { jobs: Record<string, { steps: Step[] }> };
+    const step = Object.values(doc.jobs)
+      .flatMap((job) => job.steps)
+      .find((candidate) => candidate.name === 'Comment on PR');
+    if (step?.with?.script === undefined) throw new Error('gco-semgrep.yml has no comment script');
+    return step;
+  };
+
+  /** The comment the step's script posts, `results` being what `semgrep.json` holds, if it exists. */
+  const commentFor = async (outcome: string, results?: unknown): Promise<string> => {
+    const { with: inputs } = await commentStep();
+    const bodies: string[] = [];
+    const readFileSync = (): string => {
+      if (results === undefined) throw new Error('ENOENT');
+      return JSON.stringify({ results });
+    };
+    const script = compileFunction(inputs?.script ?? '', ['require', 'process', 'console', 'context', 'github']) as (
+      ...args: unknown[]
+    ) => void;
+    script(
+      () => ({ readFileSync }),
+      { env: { SCAN_OUTCOME: outcome } },
+      { log: () => undefined },
+      { payload: { repository: { html_url: 'https://example.com/r' } }, runId: 1, issue: { number: 1 }, repo: {} },
+      { rest: { issues: { createComment: ({ body }: { body: string }) => bodies.push(body) } } },
+    );
+    expect(bodies).toHaveLength(1);
+    return bodies[0]!;
+  };
+
+  it('both steps read the scan outcome through SCAN_OUTCOME', async () => {
+    expect((await readStep('gco-semgrep.yml', 'Create Job Summary')).env['SCAN_OUTCOME']).toBe(OUTCOME_EXPRESSION);
+    expect((await commentStep()).env?.['SCAN_OUTCOME']).toBe(OUTCOME_EXPRESSION);
+  });
+
+  it.each(rows)('outcome $outcome -> a summary and a comment that say what happened', async ({ outcome, summary, comment }) => {
+    const step = await readStep('gco-semgrep.yml', 'Create Job Summary');
+    const summaryFile = path.join(scratch, `semgrep-${outcome}.md`);
+    await writeFile(summaryFile, '', 'utf8');
+    const result = await runBody(step.run, { SCAN_OUTCOME: outcome, GITHUB_STEP_SUMMARY: summaryFile });
+    expect(result).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect(await readFile(summaryFile, 'utf8')).toBe(`## Semgrep Security Scan Results\n${summary}\n`);
+
+    const posted = await commentFor(outcome);
+    expect(posted).toContain(comment);
+    // There is no report to point at.
+    expect(posted).not.toContain('JSON report');
+  });
+
+  const finding = (severity: string): object => ({ check_id: 'rule', path: 'a.ts', start: { line: 1 }, extra: { severity } });
+  const summaryOf = async (outcome: string, report: string): Promise<string> => {
+    const step = await readStep('gco-semgrep.yml', 'Create Job Summary');
+    const summaryFile = path.join(scratch, 'semgrep-report.md');
+    const reportFile = path.join(scratch, 'semgrep.json');
+    await writeFile(summaryFile, '', 'utf8');
+    await writeFile(reportFile, report, 'utf8');
+    try {
+      const result = await runBody(step.run, { SCAN_OUTCOME: outcome, GITHUB_STEP_SUMMARY: summaryFile });
+      expect(result).toEqual({ code: 0, stdout: '', stderr: '' });
+      return await readFile(summaryFile, 'utf8');
+    } finally {
+      await rm(reportFile);
+    }
+  };
+
+  it.each([
+    { outcome: 'success', severities: [], says: ['No Issues Found', 'No security issues found!'] },
+    { outcome: 'success', severities: ['WARNING'], says: ['No Blocking Issues', 'Found **1**'] },
+    { outcome: 'failure', severities: [], says: ['### Scan Failed', '**Scan failed**'] },
+    { outcome: 'failure', severities: ['WARNING'], says: ['### Scan Failed', '**Scan failed**'] },
+    { outcome: 'failure', severities: ['ERROR'], says: ['### Action Required', 'High Severity Issues (Action Required)'] },
+  ])('a report with $severities and outcome $outcome -> $says', async ({ outcome, severities, says }) => {
+    const results = severities.map(finding);
+    const summary = await summaryOf(outcome, JSON.stringify({ results }));
+    const comment = await commentFor(outcome, results);
+    expect(summary).toContain(says[0]);
+    expect(comment).toContain(says[1]);
+    const failed = says[0] === '### Scan Failed';
+    for (const text of [summary, comment]) {
+      expect(text.includes('the scan result is unknown')).toBe(failed);
+      if (failed) expect(text).not.toMatch(/passed security checks|No Blocking Issues/);
+    }
+  });
+
+  it.each(['not json', '{}', ''])('an unreadable report (%j) is no readable result', async (report) => {
+    expect(await summaryOf('failure', report)).toContain('The scan step failed and left no readable results.');
+    expect(await commentFor('failure', null)).toContain('The scan step failed and left no readable results.');
+  });
+
+  it('a scan with results keeps its comment and the link to the report', async () => {
+    const posted = await commentFor('success', []);
+    expect(posted).toContain('**No security issues found!**');
+    expect(posted).toContain('JSON report');
+  });
+});
+
+describe('gco-website-ci.yml — the Lighthouse host class step, with no reports', () => {
+  const STEP = 'Report Lighthouse host class (benchmarkIndex band, warn-only)';
+
+  it('reads the outcome through its environment', async () => {
+    expect((await readStep('gco-website-ci.yml', STEP)).env['LIGHTHOUSE_OUTCOME']).toBe('${{ steps.lighthouse.outcome }}');
+  });
+
+  it.each([
+    ['success', 1],
+    ['failure', 0],
+    ['skipped', 0],
+  ])('outcome %s -> exit %i', async (outcome, code) => {
+    const { run } = await readStep('gco-website-ci.yml', STEP);
+    expect((await runBody(run, { LIGHTHOUSE_OUTCOME: outcome })).code).toBe(code);
   });
 });

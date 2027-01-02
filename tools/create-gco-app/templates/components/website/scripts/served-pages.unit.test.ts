@@ -171,8 +171,13 @@ describe('buildKey', () => {
   });
 
   it('tells one file from two whose path and bytes run together', () => {
-    const two = buildKey(website({ [path.join(ASSETS, 'a')]: 'X', [path.join(ASSETS, 'b')]: 'Y' }));
-    expect(buildKey(website({ [path.join(ASSETS, 'a')]: 'X' + 'b\0Y' }))).not.toBe(two);
+    const a = path.join(ASSETS, 'a');
+    const b = path.join(ASSETS, 'b');
+    const two = buildKey(website({ [a]: 'X', [b]: 'Y' }));
+    // One file whose bytes end in the second file's path and bytes: the same stream as the two files when the key
+    // leaves out the length, or the length and the separators.
+    expect(buildKey(website({ [a]: `X${b}\0Y` }))).not.toBe(two);
+    expect(buildKey(website({ [a]: `X${b}Y` }))).not.toBe(two);
   });
 
   it('changes with the page list', () => {

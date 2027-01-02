@@ -26,6 +26,9 @@ describe('errorSentence', () => {
     expect(sentence({ kind: 'auth', message: 'x' })).toBe(
       "Session s1 lost its harness's login; create a new session.",
     );
+    expect(sentence({ kind: 'auth', message: 'x', reason: 'account_needs_top_up' })).toBe(
+      'Session s1 needs its vendor account topped up; create a new session.',
+    );
     expect(sentence({ kind: 'refusal', message: 'x' })).toBe(
       'Session s1 was refused by the model or provider (content policy); create a new session.',
     );
@@ -74,6 +77,13 @@ describe('noSessionSentence', () => {
     );
   });
 
+  it('says an account needs a top-up, not that its login is lost', () => {
+    const error = { kind: 'auth', message: 'x', reason: 'account_needs_top_up' } as const;
+    expect(noSessionSentence([{ harness: 'pi', model: 'm', error }])).toBe(
+      'No session was created; pi m needs its vendor account topped up; create a new session.',
+    );
+  });
+
   it('gives a skip the limit body with its until', () => {
     expect(
       noSessionSentence([
@@ -113,6 +123,9 @@ describe('AgentError.withRetries', () => {
       retryAfterMs: 1000,
       sent: false,
     });
+    expect(
+      new AgentError('auth', 'locked', { reason: 'account_needs_top_up' }).withRetries(3).info(),
+    ).toEqual({ kind: 'auth', message: 'locked', reason: 'account_needs_top_up', retries: 3 });
     expect(new AgentError('transient', 'cut').withRetries(3).info()).toEqual({
       kind: 'transient',
       message: 'cut',

@@ -57,7 +57,7 @@ const FIELDS = ['message', 'context', ...Object.keys(OPTIONAL)];
 function fieldProblems(entry: Readonly<Record<string, unknown>>): string[] {
   const problems = Object.entries(entry).flatMap(([field, value]) => {
     if (field === 'message' || field === 'context') return [];
-    const rule = OPTIONAL[field];
+    const rule = Object.hasOwn(OPTIONAL, field) ? OPTIONAL[field] : undefined;
     if (rule === undefined) return [`has an unknown field "${field}"; the fields are ${FIELDS.join(', ')}.`];
     return rule[1](value) ? [] : [`"${field}" must be ${rule[0]}.`];
   });
@@ -96,7 +96,11 @@ function catalogProblems(product: Product): { problems: Problem[]; source?: Comp
     const fix = `correct it in ${EN_FILE}.`;
     let shaped = true;
     for (const [key, entry] of Object.entries(en)) {
-      if (typeof entry !== 'object' || entry === null || typeof entry.message !== 'string') {
+      // Every plain object has these names, so a read by key finds one in a catalog that lacks it.
+      if (key in Object.prototype) {
+        problems.push({ file: EN_FILE, key, problem: 'is a name every JavaScript object already has.', fix: `rename the key in ${EN_FILE}.` });
+        shaped = false;
+      } else if (typeof entry !== 'object' || entry === null || typeof entry.message !== 'string') {
         problems.push({ file: EN_FILE, key, problem: 'has no "message" string.', fix });
         shaped = false;
       } else {

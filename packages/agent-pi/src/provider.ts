@@ -268,7 +268,11 @@ export function createPiModels(
       } catch (thrown) {
         attempt.failure =
           thrown instanceof AgentError
-            ? { kind: thrown.kind, message: thrown.message }
+            ? {
+                kind: thrown.kind,
+                message: thrown.message,
+                ...(thrown.reason === undefined ? {} : { reason: thrown.reason }),
+              }
             : {
                 kind: 'unknown',
                 message: thrown instanceof Error ? thrown.message : String(thrown),

@@ -31,8 +31,8 @@ interface LinkReply {
  * child already under the requested parent is reported and nothing is mutated, so re-running
  * the same link is free; a child under a DIFFERENT parent is refused with both parents named.
  *
- * ADMISSION IS NOT GROOMING. An end that is off the board is added at `Inbox`, and says in
- * its own output that it is ungroomed. Both ends' board membership comes back in the one
+ * ADMISSION IS NOT GROOMING. An open end that is off the board is added at `Inbox`, and says
+ * in its own output that it is ungroomed; a closed one is added at `Done`. Both ends' board membership comes back in the one
  * query that reads the parent link, so neither end costs a read of its own; every refusal
  * either end can produce is decided before anything is written.
  */

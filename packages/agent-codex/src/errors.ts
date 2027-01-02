@@ -16,7 +16,7 @@ const NAMED: Readonly<Record<string, ErrorKind>> = {
   serverOverloaded: 'transient',
   internalServerError: 'transient',
   // New on 0.169.0: a capacity the provider lacks for now. `inferenceHookDenied` (a workspace hook blocked the
-  // request) and `tooManyDenials` stay `unknown` until their class is measured (gco-devkit#1430).
+  // request) and `tooManyDenials` are left out, so they read as `unknown`: which class each belongs to is not measured.
   flexUnavailable: 'transient',
   policyCapacityUnavailable: 'transient',
   cyberPolicy: 'refusal',

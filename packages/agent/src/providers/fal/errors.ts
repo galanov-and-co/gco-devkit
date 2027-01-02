@@ -8,6 +8,9 @@ import { AgentError, type ErrorKind } from '../../errors.js';
 /** The 422 types that are the model's or the provider's refusal of the content, not a fault of the request. */
 const REFUSALS: readonly string[] = ['content_policy_violation', 'no_media_generated'];
 
+/** fal's 403 for a good key on an account with no balance left: `User is locked. Reason: TOP_UP`, seen live. */
+const NEEDS_TOP_UP = /\buser is locked\b.*\btop[ _-]?up\b/is;
+
 /** fal's text is quoted up to this length: a message is a line, never a payload. */
 const MESSAGE_CHARS = 300;
 
@@ -38,9 +41,11 @@ export function falError(status: number, body: unknown): AgentError | undefined 
   if (typeof detail === 'string') {
     if (detail === '') return undefined;
     const cancelled = status === 499 || body['error_type'] === 'client_cancelled';
+    const kind = cancelled ? 'aborted' : kindOf(status, undefined);
     return new AgentError(
-      cancelled ? 'aborted' : kindOf(status, undefined),
+      kind,
       `fal answered ${String(status)}: ${cut(detail)}`,
+      kind === 'auth' && NEEDS_TOP_UP.test(detail) ? { reason: 'account_needs_top_up' } : {},
     );
   }
   if (!Array.isArray(detail)) return undefined;

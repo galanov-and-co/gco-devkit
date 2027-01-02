@@ -765,14 +765,12 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // without it, a mutation failing for an unrelated reason reads as a
       // working gate.
       //
-      // Deliberately NOT "zero licence violations". This fixture links devkit
-      // packages via `useLocalDeps`, which drags create-gco-app's own
-      // dependency graph into the scaffold's lockfile — `smol-toml` lands
-      // there and resolves UNKNOWN, and no real scaffolded project depends on
-      // create-gco-app at all. A zero-violations assertion here would be
-      // asserting a property this fixture structurally cannot carry; that
-      // property belongs to the `--published` scaffold proof, which is the
-      // only run whose dependency graph is the real one.
+      // Deliberately NOT "zero licence violations". The scanner asks deps.dev
+      // for every licence, and a package it has no answer for that day is an
+      // UNKNOWN violation, so a clean scaffold can fail for a reason no change
+      // caused. Zero would not cover a real project either: this fixture links
+      // the first-party packages (`useLocalDeps`), so their dependencies are
+      // not in its lockfile.
       const cleanViolations = parseLicenseViolations(result);
       expect(
         cleanViolations.map((v) => v.packageName),

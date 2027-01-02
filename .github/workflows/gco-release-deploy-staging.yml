@@ -224,6 +224,18 @@ jobs:
           # `verify-url` applies to a frontend only.
           echo "frontend=$FRONTEND" >> "$GITHUB_OUTPUT"
 
+      # The verify refuses such a URL too, but only once the upload is done.
+      - name: Check verify-url
+        if: inputs.verify-url != '' && steps.route.outputs.target == 'workers' && steps.route.outputs.frontend == 'true'
+        shell: bash
+        env:
+          VERIFY_URL: ${{ inputs.verify-url }}
+        run: |
+          if [[ ! "$VERIFY_URL" =~ ^https?://[^/?#]+(/[^?#]*)?$ ]]; then
+            echo "::error::verify-url must be an origin such as https://staging.example.com, or an origin and a path such as https://staging.example.com/admin/ (found '$VERIFY_URL')"
+            exit 1
+          fi
+
       - name: Derive release metadata
         id: meta
         if: steps.route.outputs.target != 'skip'

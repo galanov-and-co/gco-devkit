@@ -140,8 +140,8 @@ by `createAgent`. The same fal key serves the core's media calls ([Media](../age
   first byte in 300 s") and retried the same way; the bound is on the wait for the response's status, twice the
   longest measured (148 s for a picture of 5.4 MB, its upload included), and a response that started is read for
   as long as it takes. A 401 or 403
-  is `auth`, a 400 `invalid`, a 429 `limit`, a content-policy body `refusal`. Pi reports a failed request as one
-  string, so no Pi error carries a reset time or a retry delay. A turn fails on what its run ended with: a context
+  is `auth`, with `reason: 'account_needs_top_up'` where fal says the account is locked until a top-up, a 400
+  `invalid`, a 429 `limit`, a content-policy body `refusal`. Pi reports a failed request as one string, so no Pi error carries a reset time or a retry delay. A turn fails on what its run ended with: a context
   overflow Pi recovers from by compacting the conversation and asking again ends the turn with the answer, the
   summary call's tokens and cost in it.
 - **Cost.** Every request that left for fal carries a cost, a failed one and a retried one included, each in the

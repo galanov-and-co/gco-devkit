@@ -69,7 +69,14 @@ export type {
   ToolingLevel,
   Usage,
 } from './contracts.js';
-export type { AgentError, AttemptError, ErrorInfo, ErrorKind, SkippedHarness } from './errors.js';
+export type {
+  AgentError,
+  AttemptError,
+  ErrorInfo,
+  ErrorKind,
+  ErrorReason,
+  SkippedHarness,
+} from './errors.js';
 export type {
   DoneEvent,
   ErrorEvent,

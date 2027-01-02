@@ -483,6 +483,31 @@ describe('the notifier end to end, over a local node:http stub', () => {
     expect(writes(stub.log.slice(mark))).toEqual([]);
   });
 
+  it('EXIT 2 when the issue list does not end within the page cap, before any write', async () => {
+    const issue = (number: number): StubIssue => ({ number, state: 'open', title: `Issue ${number}`, body: '', labels: [] });
+    stub.issues.push(issue(1), issue(2), issue(3), issue(4));
+    const lines: string[] = [];
+    const scan = (): Promise<number> =>
+      expoAdoptable.main({
+        env: env(),
+        fetch: fetcher(),
+        log: (line) => lines.push(line),
+        now: () => V13_ADOPTABLE_MS,
+        cwd: workdir,
+        pageSize: 2,
+        maxPages: 2,
+      });
+
+    expect(await scan()).toBe(2);
+    expect(lines.join('\n')).toContain('did not end within 2 pages of 2');
+    expect(writes(stub.log)).toEqual([]);
+
+    // One issue fewer ends the second page short, so the scan is complete.
+    stub.issues.pop();
+    expect(await scan()).toBe(0);
+    expect(writes(stub.log)).toHaveLength(1);
+  });
+
   it('EXIT 2 on an unreadable pin, before it touches GitHub at all', async () => {
     await writeFile(
       path.join(workdir, 'pnpm-workspace.yaml'),

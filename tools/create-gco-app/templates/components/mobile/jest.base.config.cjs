@@ -53,21 +53,24 @@ module.exports = {
       paths: [path.dirname(require.resolve('jest-expo/package.json'))],
     }),
   },
-  // Reproduces jest-expo's default transformIgnorePatterns (the `.pnpm` entry is
-  // what makes pnpm's nested store work — under pnpm it already forces transform
-  // of the whole store, so the per-package names below are belt-and-suspenders)
-  // and EXTENDS the whitelist with the published ESM i18n runtime, the openapi-toolkit
+  // Jest transforms only the packages this list names, so an installed package that
+  // ships ESM must be on it, or a test that imports it fails with "Must use import to
+  // load ES Module". The `.pnpm` entry names no package: a file in pnpm's store sits
+  // under two `node_modules` directories, and the entry lets the outer one through, so
+  // the package's own name decides at the inner one.
+  // It is jest-expo's default list plus the published ESM i18n runtime, the openapi-toolkit
   // client (shipped as TypeScript source, imported by every generated client), MSW + its ESM
   // tree, Uniwind, and gluestack-ui's ESM tree (@gluestack-ui,
   // @legendapp/motion, react-aria/react-stately + their @react-* scopes,
   // tailwind-variants) so they get transformed rather than required raw. It
   // also covers the rest of the Sentry SDK (`@sentry/core` and its siblings, and
   // `@sentry-internal`): their `react-native` export condition, which jest-expo
-  // resolves with, points at an ESM build.
+  // resolves with, points at an ESM build. And it covers css-select, css-what and their
+  // dependencies, which `react-native-svg/css` imports.
   // react-native-svg/-worklets and @expo/html-elements are already covered by
   // the `react-native`/`@expo` prefixes above.
   transformIgnorePatterns: [
-    '/node_modules/(?!(.pnpm|@galanov-and-co/i18n|@galanov-and-co/openapi-toolkit|@formatjs|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|uniwind|@gluestack-ui|@legendapp|react-aria|react-stately|@react-aria|@react-stately|@react-types|tailwind-variants|@sentry|msw|@msw|@mswjs|@open-draft|cookie|until-async|rettime|is-node-process|headers-polyfill|outvariant))',
+    '/node_modules/(?!(.pnpm|@galanov-and-co/i18n|@galanov-and-co/openapi-toolkit|@formatjs|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|uniwind|@gluestack-ui|@legendapp|react-aria|react-stately|@react-aria|@react-stately|@react-types|tailwind-variants|@sentry|msw|@msw|@mswjs|@open-draft|cookie|until-async|rettime|is-node-process|headers-polyfill|outvariant|css-select|css-what|boolbase|dom-serializer|domelementtype|domhandler|domutils|entities|nth-check))',
     '/node_modules/react-native-reanimated/plugin/',
     '/node_modules/@react-native/babel-preset/',
   ],

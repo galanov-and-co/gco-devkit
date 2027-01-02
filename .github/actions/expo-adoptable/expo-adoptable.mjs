@@ -899,7 +899,8 @@ function strictlyNewer(desired, recorded) {
  * this reads.
  *
  * It cannot detect a cron that stopped and never resumed; nothing self-reported can.
- * That residual is H3, deferred with its reasoning as gco-devkit#300.
+ * Nothing checks for that: a check in `gco-doctor` would need the network and
+ * `actions: read` in every caller, and would have to pass whenever GitHub's API fails.
  *
  * @param {{ runs: Array<{ run_started_at?: string, created_at?: string }>, nowMs: number,
  *           maxAgeMs?: number }} options
@@ -966,7 +967,8 @@ const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  *
  * @param {{ env?: object, fetch?: typeof globalThis.fetch, log?: Function,
  *           now?: () => number, sleep?: (ms: number) => Promise<void>,
- *           cwd?: string }} [overrides]
+ *           cwd?: string, pageSize?: number, maxPages?: number }} [overrides] `pageSize` and
+ *   `maxPages` bound the candidate scan; production uses the defaults.
  * @returns {Promise<number>}
  */
 export async function main({
@@ -976,6 +978,8 @@ export async function main({
   now = Date.now,
   sleep = defaultSleep,
   cwd = process.cwd(),
+  pageSize = CANDIDATE_PAGE_SIZE,
+  maxPages = CANDIDATE_MAX_PAGES,
 } = {}) {
   const summary = [];
   const say = (line) => {
@@ -1029,7 +1033,7 @@ export async function main({
     // the producer label was retired, the listing names no label, and the CREATE below
     // sends no `labels` array — so there is no path on which this job mints a label as a
     // side effect of issue creation, which is the only thing the probe ever guarded.
-    const candidates = await listCandidates({ gh });
+    const candidates = await listCandidates({ gh, pageSize, maxPages });
 
     // ---- the verdict ---------------------------------------------------
     const runUrl =
@@ -1145,11 +1149,11 @@ async function fetchPackument({ fetch, sleep, log }) {
  * second notice on top of a notice that already exists. Running out of pages is therefore
  * an exit 2, which stops the job without writing, rather than a silent truncation.
  */
-async function listCandidates({ gh }) {
+async function listCandidates({ gh, pageSize, maxPages }) {
   const candidates = [];
-  for (let page = 1; page <= CANDIDATE_MAX_PAGES; page += 1) {
+  for (let page = 1; page <= maxPages; page += 1) {
     const listed = await gh(
-      `/issues?state=all&per_page=${CANDIDATE_PAGE_SIZE}&page=${page}`,
+      `/issues?state=all&per_page=${pageSize}&page=${page}`,
     );
     if (!listed.ok) {
       throw upstream(
@@ -1167,11 +1171,11 @@ async function listCandidates({ gh }) {
         body: item.body ?? '',
       });
     }
-    if (items.length < CANDIDATE_PAGE_SIZE) return candidates;
+    if (items.length < pageSize) return candidates;
   }
   throw didNotRun(
-    `the repository's issue list did not end within ${CANDIDATE_MAX_PAGES} pages of ` +
-      `${CANDIDATE_PAGE_SIZE}. The scan has to be complete — this job decides whether to ` +
+    `the repository's issue list did not end within ${maxPages} pages of ` +
+      `${pageSize}. The scan has to be complete — this job decides whether to ` +
       'OPEN a notice from it, so a partial list opens a second one beside the first. ' +
       'Refusing on an incomplete scan.',
   );

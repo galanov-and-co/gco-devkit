@@ -210,6 +210,61 @@ describe('a job’s kind, from the read that ended it', () => {
   });
 });
 
+describe('an account locked until a top-up', () => {
+  const LOCKED = 'User is locked. Reason: TOP_UP';
+  const locked = (headers: Record<string, string> = {}): Frame => ({
+    status: 403,
+    headers,
+    body: { detail: LOCKED },
+  });
+
+  it.each([
+    { name: 'the text seen live', status: 403, detail: LOCKED, reason: 'account_needs_top_up' },
+    {
+      name: 'the same in words',
+      status: 403,
+      detail: 'User is locked. Top up your balance.',
+      reason: 'account_needs_top_up',
+    },
+    {
+      name: 'a lock for another reason',
+      status: 403,
+      detail: 'User is locked. Reason: REVIEW',
+      reason: undefined,
+    },
+    {
+      name: 'a bad key',
+      status: 401,
+      detail: 'Cannot access application "openai/gpt-image-2.5".',
+      reason: undefined,
+    },
+    {
+      name: 'the words under a status that is no refusal of the key',
+      status: 404,
+      detail: LOCKED,
+      reason: undefined,
+    },
+  ])('$name', ({ status, detail, reason }) => {
+    const error = falError(status, { detail });
+    expect(error?.reason).toBe(reason);
+    expect(error?.info().reason).toBe(reason);
+    expect(error?.kind).toBe(status === 404 ? 'invalid' : 'auth');
+  });
+
+  it('is on the error a submit throws, with a Retry-After or without, and on the one a failed read throws', async () => {
+    const thrownBy = async (script: Script): Promise<unknown> =>
+      createFalMedia({ fetch: falDouble(script).fetch })
+        .submit(ACCESS, REQUEST)
+        .catch((thrown: unknown) => thrown);
+    const told = { kind: 'auth', reason: 'account_needs_top_up' };
+    expect(await thrownBy({ submit: [locked()] })).toMatchObject(told);
+    expect(await thrownBy({ submit: [locked({ 'retry-after': '5' })] })).toMatchObject(told);
+    const read = await endOf({ status: [locked()] });
+    expect(read).toBeInstanceOf(PollFailure);
+    expect(read).toMatchObject(told);
+  });
+});
+
 describe('a submit’s failure is its reply’s, read once', () => {
   it.each([
     ['a 401 with fal’s body', { status: 401, headers: {}, body: { detail: 'no' } }, 'auth'],
