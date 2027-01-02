@@ -69,11 +69,8 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // carrying a `/` out before the on-disk comparison — so this row is a forward
   // declaration made in the same change that publishes the reusable it calls.
   "nightale/.github/workflows/expo-adoptable.yml#expo-adoptable",
-  // Not credential-bearing — `contents: read`, no secret — but it installs Playwright's WebKit
-  // and Firefox, and the fleet image bakes only the chromium of its `ARG PLAYWRIGHT_VERSION`
-  // and routes every other Playwright download to a `.invalid` host (operate-runner-fleet.md,
-  // "Update the runner image and agent"). Measured on the fleet: job 108782534338 failed with
-  // "getaddrinfo ENOTFOUND" at the browser download. Hosted by that exclusion.
+  // Not credential-bearing — `contents: read`, no secret — but it runs in Playwright's image,
+  // about 1 GB to pull, which the fleet's boxes do not keep; their own image has only Chromium.
   "devkit-i18n-engines.yml#registry-engines",
   // The same browsers, for the tests of `packages/headless-components`.
   "devkit-ci.yml#headless-components",
@@ -372,8 +369,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
   it("keeps every local hosted exclusion literal, including Lighthouse after the split", async () => {
     // 57 -> 58: `gco-issues-schema-verify.yml#verify` joined, hosted for the two independent
     // reasons recorded beside its entry above.
-    // 58 -> 59: `devkit-i18n-engines.yml#registry-engines` joined, hosted because the fleet
-    // cannot install its browsers (recorded beside its entry above).
+    // 58 -> 59: `devkit-i18n-engines.yml#registry-engines` joined, hosted for the image
+    // its browsers come in (recorded beside its entry above).
     // 59 -> 58: `gco-issue-reference.yml#issue-reference` left for the fleet route: its
     // fork pull request exclusion cannot occur in a private repository with forking
     // disabled (gco-devkit#631).
