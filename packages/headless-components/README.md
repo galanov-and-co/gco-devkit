@@ -138,7 +138,8 @@ const name = attachEditInPlace(document.querySelector('#name')!, {
   allow it. It returns nothing when the value is saved, or a text that says what to do: the field then stays open with what
   people typed.
 - It returns `false` when the value doesn't count yet, such as an email address that has to be confirmed first. The old
-  value stays until you call `name.set(value)`.
+  value stays. Once that step is over, call `name.finish(value)`: the value is confirmed like any other change. When people
+  keep the old one, call `name.finish()`. `name.set(value)` only shows a value that changed elsewhere.
 - When people leave with a click on a link, `save` runs while the page goes away: send the value with
   `fetch(…, { keepalive: true })`.
 - While `save` runs, the field stays open and can't be changed. The element around it has `aria-busy="true"`.

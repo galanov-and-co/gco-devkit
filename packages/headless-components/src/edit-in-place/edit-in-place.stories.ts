@@ -62,4 +62,30 @@ export const RefusedByTheServer: Story = {
   },
 };
 
-export const CountsLater: Story = { args: { html: name, save: () => false } };
+/** As with an email address that people confirm with a code. */
+export const CountsLater: Story = {
+  args: { html: name },
+  render: ({ html }) => {
+    const story = document.createElement('p');
+    story.innerHTML = `<span id="edit">${html}</span>
+<span hidden><button type="button">Confirm</button> <button type="button">Keep the old one</button></span>`;
+    const [value, step] = story.querySelectorAll<HTMLElement>(':scope > span');
+    const [yes, no] = step!.querySelectorAll('button');
+    let wanted = '';
+    const edit = attachEditInPlace(value!, {
+      save: (typed) => {
+        wanted = typed;
+        step!.hidden = false;
+        yes!.focus();
+        return false;
+      },
+    });
+    const end = (counts?: string) => {
+      edit.finish(counts);
+      step!.hidden = true;
+    };
+    yes!.addEventListener('click', () => end(wanted));
+    no!.addEventListener('click', () => end());
+    return story;
+  },
+};
