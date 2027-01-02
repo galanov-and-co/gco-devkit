@@ -208,6 +208,27 @@ test('a value that counts later leaves the old one', async ({ page, openStory })
   await expect(root(page)).not.toHaveAttribute('data-saved');
 });
 
+for (const { answer, name, isSaved } of [
+  { answer: 'Confirm', name: 'Name: Globex', isSaved: true },
+  { answer: 'Keep the old one', name: 'Name: Acme', isSaved: false },
+]) {
+  test(`after a further step, "${answer}" ends like any other change`, async ({
+    page,
+    openStory,
+  }) => {
+    await openStory('edit-in-place--counts-later');
+    await shown(page).click();
+    await field(page).fill('Globex');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: answer }).press('Enter');
+    await expect(shown(page)).toHaveAccessibleName(name);
+    await expect(shown(page)).toBeFocused();
+    await expect(root(page)).toHaveAttribute('data-rest', 'still');
+    const edit = expect(root(page));
+    await (isSaved ? edit : edit.not).toHaveAttribute('data-saved');
+  });
+}
+
 test('is plain text again right after, until the next key', async ({ page, openStory }) => {
   await openStory('edit-in-place--name');
   await shown(page).click();

@@ -35,6 +35,14 @@
     "./searchable-select": {
       "types": "./dist/searchable-select/searchable-select.d.ts",
       "default": "./dist/searchable-select/searchable-select.js"
+    },
+    "./search-while-typing": {
+      "types": "./dist/search-while-typing/search-while-typing.d.ts",
+      "default": "./dist/search-while-typing/search-while-typing.js"
+    },
+    "./suggestions": {
+      "types": "./dist/suggestions/suggestions.d.ts",
+      "default": "./dist/suggestions/suggestions.js"
     }
   },
   "files": [
@@ -56,8 +64,9 @@
     "format:write": "prettier --write .",
     "storybook": "storybook dev --port 6006 --no-open",
     "storybook:build": "storybook build --quiet",
+    "test": "vitest run",
     "test:e2e": "pnpm storybook:build && playwright test",
-    "quality:local": "pnpm type-check && pnpm lint:code && pnpm format:check && pnpm build && pnpm test:e2e"
+    "quality:local": "pnpm type-check && pnpm lint:code && pnpm format:check && pnpm build && pnpm test && pnpm test:e2e"
   },
   "dependencies": {
     "@github/combobox-nav": "^3.0.2"
@@ -77,6 +86,7 @@
     "prettier": "catalog:",
     "storybook": "11.0.7",
     "typescript": "catalog:",
-    "vite": "^7.3.8"
+    "vite": "^7.3.8",
+    "vitest": "catalog:"
   }
 }

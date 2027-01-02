@@ -8,5 +8,5 @@
     "lib": ["es2022", "dom", "dom.iterable"],
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "tests", ".storybook/*", "playwright.config.ts"]
+  "include": ["src", "tests", ".storybook/*", "playwright.config.ts", "vitest.config.ts"]
 }

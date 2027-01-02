@@ -7,8 +7,14 @@ export interface EditInPlaceOptions {
 }
 
 export interface EditInPlace {
-  /** Shows a value that changed elsewhere, or that counts only now. */
+  /** Shows a value that changed elsewhere. */
   set: (value: string) => void;
+  /**
+   * Ends a further step that `save` asked for with `false`, such as a code from an email. With a value, that one counts now
+   * and is confirmed like any other change. Without, the old one stays. The focus goes back to it either way,
+   * unless people are changing it again.
+   */
+  finish: (value?: string) => void;
 }
 
 /**
@@ -61,6 +67,17 @@ export function attachEditInPlace(root: HTMLElement, { save }: EditInPlaceOption
     else field.removeAttribute('aria-invalid');
   };
 
+  const goBack = () => {
+    button.focus();
+    rest(root);
+  };
+
+  const confirm = () => {
+    root.dataset['saved'] = '';
+    clearTimeout(tick);
+    tick = window.setTimeout(() => delete root.dataset['saved'], 2000);
+  };
+
   const close = () => {
     state = 'closed';
     say('');
@@ -68,14 +85,11 @@ export function attachEditInPlace(root: HTMLElement, { save }: EditInPlaceOption
     field.value = field.defaultValue;
     button.hidden = false;
     // Only from the field: people who clicked elsewhere stay there.
-    if (field === document.activeElement) {
-      button.focus();
-      rest(root);
-    }
+    if (field === document.activeElement) goBack();
     field.hidden = true;
   };
 
-  const finish = async () => {
+  const submit = async () => {
     if (state !== 'open') return;
     const value = tidy(field.value);
     // Only when it differs: the browser checks the length of what people typed, not of what a script wrote.
@@ -102,10 +116,7 @@ export function attachEditInPlace(root: HTMLElement, { save }: EditInPlaceOption
       }
       if (result !== false) set(value);
       close();
-      if (result === false) return;
-      root.dataset['saved'] = '';
-      clearTimeout(tick);
-      tick = window.setTimeout(() => delete root.dataset['saved'], 2000);
+      if (result !== false) confirm();
     } finally {
       // Also when `save` throws: what people typed stays, and they can try again.
       if (state === 'saving') state = 'open';
@@ -136,14 +147,14 @@ export function attachEditInPlace(root: HTMLElement, { save }: EditInPlaceOption
     // Neither sends the form around it, nor closes the dialog.
     event.preventDefault();
     event.stopPropagation();
-    if (event.key === 'Enter') void finish();
+    if (event.key === 'Enter') void submit();
     else if (state === 'open') close();
   };
   const leave = () => {
     // The click that leaves the field comes first: closing moves what stands beside it.
     if (pointerIsDown) setTimeout(leave);
     // When people only go to another window, the field keeps the focus.
-    else if (root.isConnected && field !== document.activeElement) void finish();
+    else if (root.isConnected && field !== document.activeElement) void submit();
   };
   root.addEventListener('focusout', ({ target }) => {
     if (target === field) setTimeout(leave);
@@ -153,7 +164,15 @@ export function attachEditInPlace(root: HTMLElement, { save }: EditInPlaceOption
     document.addEventListener(type, watchPointer, { capture: true });
   }
 
-  const edit = { set };
+  const finish = (value?: string) => {
+    if (value !== undefined) set(value);
+    // Open again: people are changing it once more.
+    if (state !== 'closed') return;
+    goBack();
+    if (value !== undefined) confirm();
+  };
+
+  const edit = { set, finish };
   done.set(root, edit);
   return edit;
 }

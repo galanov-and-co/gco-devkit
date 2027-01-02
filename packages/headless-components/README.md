@@ -4,14 +4,16 @@ Components that only behave: keyboard, focus, touch, right-to-left and what a sc
 colours, spacing or text, so any UI library or plain CSS can style them. Each component is its own import, so a page
 loads only what it uses.
 
-| Component            | Import                                                   | Use it for                                            | Compressed |
-| -------------------- | -------------------------------------------------------- | ----------------------------------------------------- | ---------- |
-| Menu                 | `@galanov-and-co/headless-components/menu`               | A list of actions, with or without submenus           | 1.5 KB     |
-| Form errors          | `@galanov-and-co/headless-components/form-errors`        | Each field's own message when a form has mistakes     | 0.7 KB     |
-| Email input          | `@galanov-and-co/headless-components/email-input`        | An email address in small letters while people type   | 0.4 KB     |
-| Edit in place        | `@galanov-and-co/headless-components/edit-in-place`      | One small value that people change where it stands    | 1.1 KB     |
-| Message at a control | `@galanov-and-co/headless-components/message-at-control` | What came of an action, at the button that started it | 0.3 KB     |
-| Searchable select    | `@galanov-and-co/headless-components/searchable-select`  | One value from a list too long to read through        | 2.6 KB     |
+| Component            | Import                                                    | Use it for                                            | Compressed |
+| -------------------- | --------------------------------------------------------- | ----------------------------------------------------- | ---------- |
+| Menu                 | `@galanov-and-co/headless-components/menu`                | A list of actions, with or without submenus           | 1.5 KB     |
+| Form errors          | `@galanov-and-co/headless-components/form-errors`         | Each field's own message when a form has mistakes     | 0.7 KB     |
+| Email input          | `@galanov-and-co/headless-components/email-input`         | An email address in small letters while people type   | 0.4 KB     |
+| Edit in place        | `@galanov-and-co/headless-components/edit-in-place`       | One small value that people change where it stands    | 1.2 KB     |
+| Message at a control | `@galanov-and-co/headless-components/message-at-control`  | What came of an action, at the button that started it | 0.3 KB     |
+| Searchable select    | `@galanov-and-co/headless-components/searchable-select`   | One value from a list too long to read through        | 2.6 KB     |
+| Search while typing  | `@galanov-and-co/headless-components/search-while-typing` | When to ask a server while people type; only logic    | 0.5 KB     |
+| Suggestions          | `@galanov-and-co/headless-components/suggestions`         | A text field that lists what people may mean          | 2.6 KB     |
 
 ## Menu
 
@@ -138,7 +140,8 @@ const name = attachEditInPlace(document.querySelector('#name')!, {
   allow it. It returns nothing when the value is saved, or a text that says what to do: the field then stays open with what
   people typed.
 - It returns `false` when the value doesn't count yet, such as an email address that has to be confirmed first. The old
-  value stays until you call `name.set(value)`.
+  value stays. Once that step is over, call `name.finish(value)`: the value is confirmed like any other change. When people
+  keep the old one, call `name.finish()`. `name.set(value)` only shows a value that changed elsewhere.
 - When people leave with a click on a link, `save` runs while the page goes away: send the value with
   `fetch(…, { keepalive: true })`.
 - While `save` runs, the field stays open and can't be changed. The element around it has `aria-busy="true"`.
@@ -214,10 +217,74 @@ attachSearchableSelect(document.querySelector('[popovertarget="roles"]')!, (opti
 - A form around it hears nothing of the search. Send the value with an `<input type="hidden">`.
 - It is built on [`@github/combobox-nav`](https://github.com/github/combobox-nav).
 
+## Search while typing
+
+Decides when to ask a server while people type, and which answer still counts. The page decides what it shows, such as the
+rows of a list below the field.
+
+```ts
+import { searchWhileTyping } from '@galanov-and-co/headless-components/search-while-typing';
+
+const search = searchWhileTyping({
+  find: async (text, signal) => ({ found: await findPeople(text, signal), all: false }),
+  onfound: (found) => showRows(found ?? firstRows),
+  onerror: () => showTryAgain(),
+});
+input.addEventListener('input', () => search.type(input.value));
+input.addEventListener('keydown', ({ key, isComposing }) => {
+  if (key === 'Enter' && !isComposing) search.enter(input.value);
+});
+```
+
+- It asks 0.3 seconds after the last key, and at once with `enter`. A new request cancels the older one.
+- `find` returns `{ found, all }`. Hand `signal` to `fetch`, so that a cancelled request ends.
+- Let `find` throw when the request fails, also for an answer such as 500, which `fetch` itself doesn't count as a failure.
+  `onerror` then hears of it, and the same text can be asked again.
+- It asks from 3 letters on; `fewest` changes that. Below it, `onfound` gets `undefined`.
+- An answer is remembered for a minute. If it says `all: true`, longer texts that start with the same letters only filter it in
+  the page, with your `matches: (one, text) => boolean`. It has to find what the server would.
+- Call `forget()` after people added or removed something the search finds. Otherwise the old answer shows for up to a minute.
+- `stop()` cancels what is under way, for example when the field goes away.
+
+## Suggestions
+
+What people may mean while they type, such as a person by the beginning of their email. They choose one, or go on typing
+something new. To choose from a fixed list, use the searchable select.
+
+```html
+<input aria-controls="people" aria-label="Email" autocomplete="off" />
+<ul id="people" popover="manual" role="listbox" aria-label="People">
+  <template>
+    <li role="option"><span data-value></span> <span data-note></span></li>
+  </template>
+</ul>
+```
+
+```ts
+import { attachSuggestions } from '@galanov-and-co/headless-components/suggestions';
+
+attachSuggestions(document.querySelector('[aria-controls="people"]')!, {
+  find: async (text, signal) => ({ found: await findPeople(text, signal), all: false }),
+  onerror: (error) => report(error),
+});
+```
+
+- It takes the options of search while typing, except `onfound`. Each suggestion is `{ value, note }`: the field gets the
+  `value`, the `note` only helps to recognise it. At most five show.
+- Nothing is highlighted by itself: Enter sends what people typed, until they choose with the arrow keys or the mouse.
+  Escape closes the list and not a dialog around it.
+- A chosen value fires `input` and `change` on the field, as when the browser fills it in.
+- When a request fails, the list only closes: people can always type the whole text.
+- Position and size are yours: place the list with `position-area`. Its anchor is the field; for a box around the field, set
+  `position-anchor`. A browser without CSS anchor positioning shows no list.
+- Style the highlighted suggestion with `[aria-selected='true']`.
+- It is built on [`@github/combobox-nav`](https://github.com/github/combobox-nav).
+
 ## Develop
 
 ```bash
 pnpm storybook      # every state of every component, as plain HTML
+pnpm test           # the logic that needs no browser
 pnpm test:e2e       # Chromium, Firefox and WebKit, left-to-right and right-to-left
 pnpm quality:local  # everything
 ```
