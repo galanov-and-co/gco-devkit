@@ -63,6 +63,7 @@ export class FakeCloudflare {
       body: JSON.parse(body) as Record<string, unknown>,
     };
     this.requests.push(request);
+    if (this.requests.length > 1000) throw new Error('This run has no end');
     this.meanwhile(request);
 
     const kind = this.fault?.at === this.requests.length ? this.fault.kind : undefined;

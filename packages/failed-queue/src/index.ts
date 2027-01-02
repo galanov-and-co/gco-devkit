@@ -18,6 +18,8 @@ const BATCH_BYTES = 250_000;
 const OWN_BYTES = 100;
 /** Far longer than one batch takes. After a stopped run, what it had pulled is free again when this is over. */
 const RESERVED_MS = 5 * 60_000;
+/** A run starts no pull after this. What it pulled and left is still reserved then, so nothing comes back to it. */
+const PULLING_MS = 4 * 60_000;
 
 export interface FailedQueueSettings extends Access {
   /** The first words of the queues' names, such as `gco-mail`. No other queue is touched. */
@@ -28,7 +30,7 @@ export interface FailedQueueSettings extends Access {
 
 export interface FailedQueue {
   name: string;
-  /** Cloudflare's count, which can lag behind. */
+  /** Cloudflare's count. It can lag behind, and be 0 for a moment although messages lie there. */
   count: number;
   /** When its oldest message was written, in milliseconds since 1970, or `null` if Cloudflare doesn't say. */
   oldestAt: number | null;
@@ -81,15 +83,16 @@ export async function lookAtMessages(
 }
 
 /**
- * Writes the messages of a failed queue back to its normal queue, as many as lay there at the start or `limit` of them.
- * Each is deleted only once it is written, so a run that stops halfway loses none, but a message can come twice.
- * `skipped` counts those that can't be written back unchanged; they stay, and `left` counts them too.
+ * Writes the messages of a failed queue back to its normal queue: those written before the call, or `limit` of them, for
+ * up to 4 minutes. Each is deleted only once it is written, so a run that stops halfway loses none, but a message can
+ * come twice. `skipped` counts those that can't be written back unchanged; they stay, and `left` counts them too.
  */
 export async function sendAllAgain(
   settings: FailedQueueSettings,
   name: string,
   limit = Infinity,
 ): Promise<{ sent: number; left: number; skipped: number }> {
+  const startedAt = Date.now();
   const normal = normalNameOrThrow(settings, name);
   if (limit !== Infinity && !(Number.isInteger(limit) && limit > 0)) {
     throw new Error(`The limit must be a whole number above 0, not ${limit}`);
@@ -97,22 +100,26 @@ export async function sendAllAgain(
   const queues = await listQueues(settings);
   const from = find(queues, name);
   const to = find(queues, normal);
+  // Only for `left`. It can be 0 although messages lie there, so it doesn't say when to stop.
   const { backlog_count: atStart } = await readMetrics(settings, from);
 
-  const wanted = Math.min(atStart, limit);
   let sent = 0;
   let skipped = 0;
-  while (sent + skipped < wanted) {
+  let newer = 0;
+  while (sent + skipped < limit && Date.now() < startedAt + PULLING_MS) {
     const pulled = await pull(settings, from, {
-      batch_size: Math.min(BATCH, wanted - sent - skipped),
+      batch_size: Math.min(BATCH, limit - sent - skipped),
       visibility_timeout_ms: RESERVED_MS,
     });
-    if (pulled.length === 0) break;
-    const movable = pulled.flatMap((raw) => {
+    // What fails again is written anew, so it is newer than the run and can't keep it going.
+    const old = pulled.filter((raw) => raw.timestamp_ms <= startedAt);
+    newer += pulled.length - old.length;
+    if (old.length === 0) break;
+    const movable = old.flatMap((raw) => {
       const message = asWritten(raw);
       return message ? [{ leaseId: raw.lease_id, message }] : [];
     });
-    skipped += pulled.length - movable.length;
+    skipped += old.length - movable.length;
     for (const part of inParts(movable)) {
       await push(
         settings,
@@ -127,7 +134,7 @@ export async function sendAllAgain(
       sent += part.length;
     }
   }
-  return { sent, left: Math.max(0, atStart - sent), skipped };
+  return { sent, left: Math.max(skipped + newer, atStart - sent), skipped };
 }
 
 /** `gco-mail-prod` for `gco-mail-failed-prod`, or `undefined` for a queue that isn't one of ours that failed. */

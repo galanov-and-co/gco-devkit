@@ -22,10 +22,12 @@ let cloudflare: FakeCloudflare;
 beforeEach(() => {
   cloudflare = new FakeCloudflare();
   vi.stubGlobal('fetch', cloudflare.fetch);
+  vi.spyOn(Date, 'now').mockImplementation(() => cloudflare.now);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 /** `count` messages in the failed queue, and an empty normal one. */
@@ -139,15 +141,40 @@ describe('sendAllAgain', () => {
     expect(cloudflare.bodies(NORMAL)).toEqual([{ n: 1 }]);
   });
 
-  it('leaves alone what fails while it runs, so it comes to an end', async () => {
-    failed(150);
-    let arrived = 0;
-    cloudflare.meanwhile = ({ path }) => {
-      if (path.endsWith('/batch') && arrived++ < 5) cloudflare.add(FAILED, { n: 'new' });
+  it('moves a message that Cloudflare doesn’t count', async () => {
+    const bodies = failed(1);
+    cloudflare.count = 0;
+    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 1, left: 0, skipped: 0 });
+    expect(cloudflare.bodies(NORMAL)).toEqual(bodies);
+  });
+
+  it('sends each message once and ends, though each fails again at once', async () => {
+    const bodies = failed(150);
+    cloudflare.meanwhile = ({ path, body }) => {
+      if (!path.endsWith('/batch')) return;
+      cloudflare.add(FAILED, ...(body['messages'] as { body: unknown }[]).map((sent) => sent.body));
     };
-    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 150, left: 0, skipped: 0 });
-    expect(cloudflare.bodies(NORMAL)).toHaveLength(150);
-    expect(cloudflare.bodies(FAILED)).toEqual([{ n: 'new' }, { n: 'new' }]);
+    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 150, left: 150, skipped: 0 });
+    expect(cloudflare.bodies(NORMAL)).toEqual(bodies);
+  });
+
+  it('ends though a new message arrives before each pull', async () => {
+    failed(3);
+    cloudflare.count = 0;
+    cloudflare.meanwhile = ({ path }) => {
+      if (path.endsWith('/pull')) cloudflare.add(FAILED, 'new');
+    };
+    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 3, left: 2, skipped: 0 });
+  });
+
+  it('ends after four minutes, before a message it skipped comes back', async () => {
+    failed(0);
+    cloudflare.write(FAILED, 'v8', 'x');
+    cloudflare.add(FAILED, ...Array.from({ length: 500 }, (_, n) => ({ n })));
+    cloudflare.meanwhile = ({ path }) => {
+      if (path.endsWith('/pull')) cloudflare.now += 80_000;
+    };
+    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 299, left: 202, skipped: 1 });
   });
 
   it('stops after a given number, says how many are left, and the next call moves them', async () => {
@@ -157,10 +184,30 @@ describe('sendAllAgain', () => {
     expect(cloudflare.bodies(NORMAL)).toEqual(bodies);
   });
 
+  it('counts a message it skips towards the given number', async () => {
+    failed(0);
+    cloudflare.write(FAILED, 'v8', 'x');
+    cloudflare.add(FAILED, { n: 1 }, { n: 2 });
+    expect(await sendAllAgain(SETTINGS, FAILED, 2)).toEqual({ sent: 1, left: 2, skipped: 1 });
+  });
+
+  it('says how many are left, though Cloudflare still counts what it sent', async () => {
+    failed(212);
+    cloudflare.count = 212;
+    expect(await sendAllAgain(SETTINGS, FAILED, 100)).toEqual({ sent: 100, left: 112, skipped: 0 });
+  });
+
   it('ends when nothing more comes, though Cloudflare counted more', async () => {
     failed(3);
     cloudflare.count = 5;
     expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 3, left: 2, skipped: 0 });
+  });
+
+  it('counts what a stopped run still holds as left', async () => {
+    failed(250);
+    cloudflare.fault = { at: 4, kind: 'lost' };
+    await expect(sendAllAgain(SETTINGS, FAILED)).rejects.toThrow('write to');
+    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 150, left: 100, skipped: 0 });
   });
 
   it('writes large messages in as many parts as Cloudflare takes', async () => {
@@ -252,7 +299,7 @@ describe('every action on one queue', () => {
   it.each([
     ['showFailedQueues', 2, () => showFailedQueues(SETTINGS)],
     ['lookAtMessages', 3, () => lookAtMessages(SETTINGS, FAILED)],
-    ['sendAllAgain', 5, () => sendAllAgain(SETTINGS, FAILED)],
+    ['sendAllAgain', 6, () => sendAllAgain(SETTINGS, FAILED)],
   ] as const)(
     '%s throws no error with a message’s text or the token, whichever of its %i requests fails',
     async (_, requests, action) => {
