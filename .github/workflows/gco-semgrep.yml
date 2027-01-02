@@ -105,6 +105,8 @@ jobs:
 
       - name: Create Job Summary
         if: always()
+        env:
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
         run: |
           # Generate GitHub Actions job summary using jq
           if [ -f "semgrep.json" ]; then
@@ -149,13 +151,30 @@ jobs:
               echo "- **Raw Data**: Full machine-readable scan results available"
             } >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "## Semgrep Security Scan Results" >> "$GITHUB_STEP_SUMMARY"
-            echo "Scan failed - no results available" >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "## Semgrep Security Scan Results"
+              case "$SCAN_OUTCOME" in
+                success)
+                  echo "The scan step succeeded but wrote no results. The scan result is unknown."
+                  ;;
+                failure)
+                  echo "The scan step failed before it wrote any results. See its log."
+                  ;;
+                skipped | cancelled)
+                  echo "The scan did not run (scan step outcome: '$SCAN_OUTCOME'). Nothing was measured."
+                  ;;
+                *)
+                  echo "The scan step outcome was not recognised: '$SCAN_OUTCOME'. The scan result is unknown."
+                  ;;
+              esac
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Comment on PR
         if: github.event_name == 'pull_request' && always()
         uses: actions/github-script@v9
+        env:
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
         with:
           script: |
             const fs = require('fs');
@@ -175,7 +194,14 @@ jobs:
             let comment = `## Semgrep Security Scan Results\n\n`;
 
             if (!scanSuccess) {
-              comment += `**Scan failed** - Please check the workflow logs for details.\n\n`;
+              const outcome = process.env.SCAN_OUTCOME;
+              const noResults = {
+                success: '**No scan results** - The scan step succeeded but wrote no results, so the scan result is unknown.',
+                failure: '**Scan failed** - The scan step failed before it wrote any results. Please check the workflow logs for details.',
+                skipped: '**Scan did not run** - Nothing was measured. Please check the workflow logs for why the job stopped before the scan.',
+                cancelled: '**Scan cancelled** - Nothing was measured.',
+              };
+              comment += `${noResults[outcome] ?? `**No scan results** - The scan step outcome was not recognised: '${outcome}'.`}\n\n`;
             } else if (results.length === 0) {
               comment += `**No security issues found!** All scanned files passed security checks.\n\n`;
             } else {
@@ -205,7 +231,7 @@ jobs:
             }
 
             const runUrl = `${context.payload.repository.html_url}/actions/runs/${context.runId}`;
-            comment += `\n**Full JSON report** is available in the [workflow artifacts](${runUrl}).\n`;
+            if (scanSuccess) comment += `\n**Full JSON report** is available in the [workflow artifacts](${runUrl}).\n`;
 
             // Post comment
             github.rest.issues.createComment({

@@ -686,6 +686,8 @@ jobs:
       # does not gate, so a wider band only changes what gets flagged, not what passes.
       - name: Report Lighthouse host class (benchmarkIndex band, warn-only)
         if: always()
+        env:
+          LIGHTHOUSE_OUTCOME: ${{ steps.lighthouse.outcome }}
         run: |
           set -euo pipefail
           BAND_LO=1200
@@ -698,7 +700,7 @@ jobs:
             # (portfolio/rules/devops/security-scanning.md §1). A Lighthouse step that SUCCEEDED
             # must have written reports; one that failed may legitimately have written none,
             # and masking its failure with a second one helps nobody.
-            if [ "${{ steps.lighthouse.outcome }}" = "success" ]; then
+            if [ "$LIGHTHOUSE_OUTCOME" = "success" ]; then
               echo "performance:lighthouse succeeded but wrote no .lighthouseci/lhr-*.json —"
               echo "the band assertion could not run, which is a broken measurement, not a pass."
               exit 1
