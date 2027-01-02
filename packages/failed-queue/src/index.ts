@@ -16,11 +16,10 @@ const BATCH = 100;
 /** Cloudflare takes 256 KB (256,000 bytes) in one call, and adds up to 100 bytes of its own to each message. */
 const BATCH_BYTES = 250_000;
 const OWN_BYTES = 100;
-/**
- * Far longer than one batch takes. After a stopped run, what it had pulled is free again when this is over. No run pulls
- * for longer, so nothing it leaves comes back to it.
- */
+/** Far longer than one batch takes. After a stopped run, what it had pulled is free again when this is over. */
 const RESERVED_MS = 5 * 60_000;
+/** A run starts no pull after this. What it pulled and left is still reserved then, so nothing comes back to it. */
+const PULLING_MS = 4 * 60_000;
 
 export interface FailedQueueSettings extends Access {
   /** The first words of the queues' names, such as `gco-mail`. No other queue is touched. */
@@ -85,7 +84,7 @@ export async function lookAtMessages(
 
 /**
  * Writes the messages of a failed queue back to its normal queue: those written before the call, or `limit` of them, for
- * up to 5 minutes. Each is deleted only once it is written, so a run that stops halfway loses none, but a message can
+ * up to 4 minutes. Each is deleted only once it is written, so a run that stops halfway loses none, but a message can
  * come twice. `skipped` counts those that can't be written back unchanged; they stay, and `left` counts them too.
  */
 export async function sendAllAgain(
@@ -101,17 +100,17 @@ export async function sendAllAgain(
   const queues = await listQueues(settings);
   const from = find(queues, name);
   const to = find(queues, normal);
+  // Only for `left`. It can be 0 although messages lie there, so it doesn't say when to stop.
+  const { backlog_count: atStart } = await readMetrics(settings, from);
 
   let sent = 0;
   let skipped = 0;
   let newer = 0;
-  let isEmpty = false;
-  while (sent + skipped < limit && Date.now() < startedAt + RESERVED_MS) {
+  while (sent + skipped < limit && Date.now() < startedAt + PULLING_MS) {
     const pulled = await pull(settings, from, {
       batch_size: Math.min(BATCH, limit - sent - skipped),
       visibility_timeout_ms: RESERVED_MS,
     });
-    isEmpty = pulled.length === 0;
     // What fails again is written anew, so it is newer than the run and can't keep it going.
     const old = pulled.filter((raw) => raw.timestamp_ms <= startedAt);
     newer += pulled.length - old.length;
@@ -135,12 +134,7 @@ export async function sendAllAgain(
       sent += part.length;
     }
   }
-  const kept = skipped + newer;
-  // Cloudflare can still count what was just sent, so an empty queue is the better answer. But a queue also looks empty
-  // while another run holds its messages, so a run that sent nothing asks for the count.
-  if (isEmpty && sent > 0) return { sent, left: kept, skipped };
-  const { backlog_count: count } = await readMetrics(settings, from);
-  return { sent, left: Math.max(kept, count), skipped };
+  return { sent, left: Math.max(skipped + newer, atStart - sent), skipped };
 }
 
 /** `gco-mail-prod` for `gco-mail-failed-prod`, or `undefined` for a queue that isn't one of ours that failed. */

@@ -167,12 +167,12 @@ describe('sendAllAgain', () => {
     expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 3, left: 2, skipped: 0 });
   });
 
-  it('ends after five minutes, before a message it skipped comes back', async () => {
+  it('ends after four minutes, before a message it skipped comes back', async () => {
     failed(0);
     cloudflare.write(FAILED, 'v8', 'x');
     cloudflare.add(FAILED, ...Array.from({ length: 500 }, (_, n) => ({ n })));
     cloudflare.meanwhile = ({ path }) => {
-      if (path.endsWith('/pull')) cloudflare.now += 100_000;
+      if (path.endsWith('/pull')) cloudflare.now += 80_000;
     };
     expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 299, left: 202, skipped: 1 });
   });
@@ -191,17 +191,23 @@ describe('sendAllAgain', () => {
     expect(await sendAllAgain(SETTINGS, FAILED, 2)).toEqual({ sent: 1, left: 2, skipped: 1 });
   });
 
-  it('ends when nothing more comes, though Cloudflare still counts what it sent', async () => {
-    failed(3);
-    cloudflare.count = 3;
-    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 3, left: 0, skipped: 0 });
+  it('says how many are left, though Cloudflare still counts what it sent', async () => {
+    failed(212);
+    cloudflare.count = 212;
+    expect(await sendAllAgain(SETTINGS, FAILED, 100)).toEqual({ sent: 100, left: 112, skipped: 0 });
   });
 
-  it('counts what a stopped run still holds, when it can send nothing', async () => {
+  it('ends when nothing more comes, though Cloudflare counted more', async () => {
     failed(3);
-    cloudflare.fault = { at: 3, kind: 'lost' };
+    cloudflare.count = 5;
+    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 3, left: 2, skipped: 0 });
+  });
+
+  it('counts what a stopped run still holds as left', async () => {
+    failed(250);
+    cloudflare.fault = { at: 4, kind: 'lost' };
     await expect(sendAllAgain(SETTINGS, FAILED)).rejects.toThrow('write to');
-    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 0, left: 3, skipped: 0 });
+    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 150, left: 100, skipped: 0 });
   });
 
   it('writes large messages in as many parts as Cloudflare takes', async () => {
@@ -293,7 +299,7 @@ describe('every action on one queue', () => {
   it.each([
     ['showFailedQueues', 2, () => showFailedQueues(SETTINGS)],
     ['lookAtMessages', 3, () => lookAtMessages(SETTINGS, FAILED)],
-    ['sendAllAgain', 5, () => sendAllAgain(SETTINGS, FAILED)],
+    ['sendAllAgain', 6, () => sendAllAgain(SETTINGS, FAILED)],
   ] as const)(
     '%s throws no error with a message’s text or the token, whichever of its %i requests fails',
     async (_, requests, action) => {
