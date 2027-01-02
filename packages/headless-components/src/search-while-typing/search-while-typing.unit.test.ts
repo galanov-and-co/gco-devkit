@@ -57,7 +57,7 @@ test('cancels the older request, and its late answer changes nothing', async () 
   expect(onfound.mock.calls).toEqual([[['bert'], 'bert']]);
 });
 
-test('asks the same text again only after a minute', async () => {
+test('asks the same text again only after a minute, or once told to forget', async () => {
   const search = start();
   search.enter('ann');
   requests[0]?.answer({ found: ['anna'] });
@@ -68,6 +68,11 @@ test('asks the same text again only after a minute', async () => {
   await vi.advanceTimersByTimeAsync(1000);
   search.enter('ann');
   expect(asked()).toEqual(['ann', 'ann']);
+  requests[1]?.answer({ found: ['anna'] });
+  await vi.advanceTimersByTimeAsync(0);
+  search.forget();
+  search.enter('ann');
+  expect(asked()).toEqual(['ann', 'ann', 'ann']);
 });
 
 test('filters an answer with all matches for a longer text, and asks after any other', async () => {

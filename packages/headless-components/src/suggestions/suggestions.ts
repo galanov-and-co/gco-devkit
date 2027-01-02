@@ -82,6 +82,8 @@ export function attachSuggestions(input: HTMLInputElement, options: SuggestionsO
   });
   const close = () => {
     search.stop();
+    // What people chose or sent may have changed what the server finds next.
+    search.forget();
     show([]);
   };
 

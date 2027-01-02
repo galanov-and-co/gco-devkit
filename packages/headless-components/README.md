@@ -243,6 +243,7 @@ input.addEventListener('keydown', ({ key, isComposing }) => {
 - It asks from 3 letters on; `fewest` changes that. Below it, `onfound` gets `undefined`.
 - An answer is remembered for a minute. If it says `all: true`, longer texts that start with the same letters only filter it in
   the page, with your `matches: (one, text) => boolean`. It has to find what the server would.
+- Call `forget()` after people added or removed something the search finds. Otherwise the old answer shows for up to a minute.
 - `stop()` cancels what is under way, for example when the field goes away.
 
 ## Suggestions

@@ -33,6 +33,8 @@ export interface SearchWhileTyping {
   enter: (text: string) => void;
   /** Nobody waits for an answer any more. */
   stop: () => void;
+  /** What the server finds has changed, for example because somebody was removed: asks anew from now on. */
+  forget: () => void;
 }
 
 const PAUSE = 300;
@@ -110,5 +112,8 @@ export function searchWhileTyping<T>({
       search(text, true);
     },
     stop,
+    forget: () => {
+      known.clear();
+    },
   };
 }
