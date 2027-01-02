@@ -29,9 +29,12 @@
  * the sanitizer itself is proven by RUNNING the exact bash expansion.
  */
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { parse as parseYaml } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
@@ -120,5 +123,49 @@ describe('devkit CI — the release archive name is filesystem-safe at every sit
     expect(RAW_ARCHIVE_NAME_RE.test('SAFE_NAME="${PACKAGE_NAME#@}"')).toBe(false);
     // …nor the release-manifest field, which keeps the true (unsanitized) name.
     expect(RAW_ARCHIVE_NAME_RE.test('"package": "$PACKAGE_NAME",')).toBe(false);
+  });
+});
+
+describe('create-release-archives reads back what it wrote', () => {
+  const run = async (stub: string): Promise<{ status: number | null; stdout: string }> => {
+    const action = parseYaml(await readDevkit('.github/actions/create-release-archives/action.yml')) as {
+      runs: { steps: { run: string }[] };
+    };
+    const dir = mkdtempSync(path.join(tmpdir(), 'release-archives-'));
+    try {
+      for (const sub of ['dist', 'bin']) mkdirSync(path.join(dir, sub));
+      for (let index = 0; index < 20; index += 1) writeFileSync(path.join(dir, 'dist', `file-${index}.txt`), 'x');
+      if (stub !== '') writeFileSync(path.join(dir, 'bin', 'tar'), stub, { mode: 0o755 });
+      const body = action.runs.steps[0]!.run;
+      const { status, stdout } = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', body], {
+        cwd: path.join(dir, 'dist'),
+        encoding: 'utf-8',
+        env: {
+          ...process.env,
+          PATH: `${path.join(dir, 'bin')}:${process.env['PATH'] ?? ''}`,
+          REAL_TAR: execFileSync('which', ['tar'], { encoding: 'utf-8' }).trim(),
+          PACKAGE_NAME: '@scope/pkg',
+          VERSION: '1.0.0',
+          OUTPUT_DIR: '..',
+          GITHUB_OUTPUT: path.join(dir, 'out'),
+        },
+      });
+      return { status, stdout };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it('passes two good archives and prints ten entries', async () => {
+    const { status, stdout } = await run('');
+    expect(status).toBe(0);
+    expect(stdout.split('contents preview:\n')[1]?.trim().split('\n')).toHaveLength(10);
+  });
+
+  it.each(['1.0.0', 'latest'])('fails on an unreadable %s archive, naming it', async (version) => {
+    const stub = `#!/bin/bash\nif [[ "$1" == -czf && "$2" == *-${version}.tar.gz ]]; then echo broken > "$2"; else exec "$REAL_TAR" "$@"; fi\n`;
+    const { status, stdout } = await run(stub);
+    expect(status).toBe(1);
+    expect(stdout).toContain(`::error::Archive verification failed: scope-pkg-${version}.tar.gz cannot be read back`);
   });
 });
