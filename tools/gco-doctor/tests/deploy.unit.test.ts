@@ -72,8 +72,8 @@ function wrangler(options: { top?: string; staging?: string; production?: string
 const PREFIX_ONLY =
   'workers_dev = false\npreview_urls = false\nroutes = [ { pattern = "demo.dev/web", zone_name = "demo.dev" }, { pattern = "demo.dev/web/*", zone_name = "demo.dev" } ]';
 
-/** A production caller of the shared deploy, as the scaffold writes one, passing `verifyUrl`. */
-function caller(file: string, verifyUrl: string, websitePath = WEBSITE.path): void {
+/** A production caller of the shared deploy passing `verifyUrl`; `websitePath` null passes no `website-path`. */
+function caller(file: string, verifyUrl: string, websitePath: string | null = WEBSITE.path): void {
   const dir = path.join(root, '.github', 'workflows');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(
@@ -84,7 +84,7 @@ function caller(file: string, verifyUrl: string, websitePath = WEBSITE.path): vo
       '  deploy:',
       '    uses: galanov-and-co/gco-devkit/.github/workflows/gco-website-deploy-production.yml@v1',
       '    with:',
-      `      website-path: ${websitePath}`,
+      ...(websitePath === null ? [] : [`      website-path: ${websitePath}`]),
       `      verify-url: ${JSON.stringify(verifyUrl)}`,
       '    secrets: inherit',
       '',
@@ -346,6 +346,18 @@ describe('deploy rule — warnings', () => {
   });
 });
 
+describe('deploy rule — a JSON config beside the wrangler.toml', () => {
+  it.each(['wrangler.json', 'wrangler.jsonc'])('%s is an error, since wrangler deploys it instead', async (name) => {
+    write(WORKER, 'wrangler.toml', wrangler());
+    write(WORKER, name, '{}');
+    const results = await run(WORKER);
+    expect(errors(results)).toEqual([
+      `wrangler deploys ${name}, not the wrangler.toml beside it, and only wrangler.toml is checked`,
+    ]);
+    expect(results[0]?.file).toBe(name);
+  });
+});
+
 describe('deploy rule — the production verify URL', () => {
   it("reads the caller's verify-url: a path the production routes serve passes", async () => {
     write(WEBSITE, 'wrangler.toml', wrangler({ production: PREFIX_ONLY }));
@@ -354,6 +366,18 @@ describe('deploy rule — the production verify URL', () => {
     expect(await run(WEBSITE)).toEqual([]);
     caller('web-deploy-production.yml', 'https://demo.dev/web');
     expect(await run(WEBSITE)).toEqual([]);
+  });
+
+  it('reads a caller that passes no website-path as the shared deploy does: `website`', async () => {
+    const website: Component = { ...WEBSITE, path: 'website' };
+    write(website, 'wrangler.toml', wrangler({ production: PREFIX_ONLY }));
+    write(website, 'package.json', sitePackage());
+    caller('web.yml', 'https://demo.dev/web/', null);
+    expect(await run(website)).toEqual([]);
+    // Another website's path is not that default.
+    write(WEBSITE, 'wrangler.toml', wrangler({ production: PREFIX_ONLY }));
+    write(WEBSITE, 'package.json', sitePackage());
+    expect(warnings(await run(WEBSITE))).toHaveLength(1);
   });
 
   it('ignores a caller for another website, and a verify-url expression it cannot read', async () => {

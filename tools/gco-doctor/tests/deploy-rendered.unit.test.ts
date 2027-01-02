@@ -86,6 +86,15 @@ describe('deploy rule — a template Worker with rendered deployments', () => {
     expect(await run(TEMPLATE)).toEqual([]);
   });
 
+  it('fails a rendered deployment with a wrangler.json beside its wrangler.toml', async () => {
+    write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
+    write('deploy/stg/gateway', 'wrangler.toml', rendered(env('stg')));
+    write('deploy/stg/gateway', 'wrangler.json', '{}');
+    expect(errors(await run(TEMPLATE))).toEqual([
+      'deploy/stg/gateway: wrangler deploys wrangler.json, not the wrangler.toml beside it, and only wrangler.toml is checked',
+    ]);
+  });
+
   it('fails a rendered config with two env tables, or none', async () => {
     write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
     write('deploy/stg/gateway', 'wrangler.toml', rendered(env('stg'), env('prod')));

@@ -35,6 +35,9 @@ import type { Rule, RuleResult } from '../types.js';
  * (`../environments.ts`), with its `name` written out, and pass the checks above for that table.
  * A pattern that matches no directory is an error.
  *
+ * Wrangler picks `wrangler.json`, then `wrangler.jsonc`, before `wrangler.toml`, so either beside the file checked
+ * here is an error: the deploy would use a config nobody checked.
+ *
  * An SSR website deploys its `cloudflare.config.ts` instead, one build per mode (`astro build --mode <env>`, then
  * `cf deploy --prebuilt`). Its `staging` and `production` cases are read as the two environments, each resolved as
  * the build resolves it (`../cloudflare-config.ts`): each `triggers.fetch({ pattern, zone })` is a route, and
@@ -43,6 +46,8 @@ import type { Rule, RuleResult } from '../types.js';
 
 const ENVIRONMENTS = ['staging', 'production'] as const;
 const WRANGLER = 'wrangler.toml';
+/** The config names wrangler prefers to `wrangler.toml`, in its order. */
+const WRANGLER_JSON = ['wrangler.json', 'wrangler.jsonc'] as const;
 
 type Table = Record<string, unknown>;
 
@@ -290,7 +295,8 @@ async function callerVerifyUrl(projectRoot: string, componentPath: string): Prom
     for (const job of Object.values(jobs)) {
       if (!isTable(job) || typeof job['uses'] !== 'string' || !PRODUCTION_DEPLOY.test(job['uses'])) continue;
       const inputs = isTable(job['with']) ? job['with'] : {};
-      const websitePath = inputs['website-path'];
+      // The shared deploy's own default.
+      const websitePath = inputs['website-path'] ?? 'website';
       if (typeof websitePath !== 'string') continue;
       if (websitePath.replace(/^\.\//, '').replace(/\/+$/, '') !== wanted) continue;
       const value = inputs['verify-url'];
@@ -469,6 +475,20 @@ async function linksToDirectoryOrNothing(target: string): Promise<boolean> {
   }
 }
 
+/** The findings for a `wrangler.json` or `wrangler.jsonc` beside the `wrangler.toml` in `dir`. */
+function checkShadowed(projectRoot: string, dir: string): RuleResult[] {
+  const json = WRANGLER_JSON.find((name) => existsSync(path.join(projectRoot, dir, name)));
+  if (json === undefined) return [];
+  return [
+    {
+      resource: dir,
+      file: json,
+      message: `wrangler deploys ${json}, not the ${WRANGLER} beside it, and only ${WRANGLER} is checked`,
+      action: `Keep one: move what ${json} holds into ${WRANGLER} and remove it`,
+    },
+  ];
+}
+
 /** One rendered deployment: exactly one env table, a deploy environment, its name written out. */
 async function checkRendered(projectRoot: string, dir: string): Promise<RuleResult[]> {
   const results: RuleResult[] = [];
@@ -482,6 +502,7 @@ async function checkRendered(projectRoot: string, dir: string): Promise<RuleResu
     });
     return results;
   }
+  results.push(...checkShadowed(projectRoot, dir));
   const text = await readFile(file, 'utf-8');
   const context: Context = { resource: dir, text, results };
   let top: Table;
@@ -594,7 +615,7 @@ async function checkComponent(projectRoot: string, component: Component): Promis
     return checkCloudflareConfig(projectRoot, component, componentDir, results);
   }
   if (!existsSync(file)) {
-    const json = ['wrangler.json', 'wrangler.jsonc'].find((name) => existsSync(path.join(componentDir, name)));
+    const json = WRANGLER_JSON.find((name) => existsSync(path.join(componentDir, name)));
     if (json) {
       results.push({
         resource: component.path,
@@ -622,6 +643,7 @@ async function checkComponent(projectRoot: string, component: Component): Promis
     return results;
   }
 
+  results.push(...checkShadowed(projectRoot, component.path));
   const text = await readFile(file, 'utf-8');
   const context: Context = { resource: component.path, text, results };
   let top: Table;
