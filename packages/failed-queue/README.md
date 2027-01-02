@@ -19,8 +19,12 @@ await sendAllAgain(settings, 'gco-mail-failed-prod', 100); // { sent: 100, left:
 ```
 
 - `showFailedQueues` and `lookAtMessages` take nothing out. A look returns up to 100 messages.
-- `sendAllAgain` moves as many messages as lay there at the start, or as many as its last argument says. Call it again
-  for the rest. `left` comes from Cloudflare's count, which can lag behind; run `showFailedQueues` again to be sure.
+- `count` is Cloudflare's. It can lag behind, and it can be 0 for a moment although messages lie there. So look again some
+  minutes later before you take a queue for empty.
+- `sendAllAgain` doesn't go by that count. It moves the messages written before the call, or as many as its last argument
+  says, and stops after 5 minutes. Call it again for the rest. What fails again meanwhile waits for the next call.
+- `left` is what the call found and didn't move. If it sent nothing, or stopped before the queue was empty, `left` is
+  Cloudflare's count where that is higher, and as uncertain.
 - `skipped` counts messages that are neither JSON nor text. They can't be written back unchanged, so they stay.
 - Every other queue is refused. No error holds a message's text or the token.
 
