@@ -1003,12 +1003,13 @@ jobs:
   headless-components:
     name: Headless components
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true' }}
-    # runner-class: otherwise excluded (browser downloads)
-    #   The fleet image has only Chromium and blocks every other Playwright download, as measured for
-    #   `devkit-i18n-engines.yml`. Not credential-bearing: `contents: read` and no secret.
+    # runner-class: otherwise excluded (Playwright's image)
+    #   The three browsers come in Playwright's image, about 1 GB to pull, which the fleet's boxes do not keep; their own
+    #   runner image has only Chromium and blocks every other Playwright download. Not credential-bearing:
+    #   `contents: read` and no secret.
     runs-on: ubuntu-latest
-    # Not measured yet. `devkit-i18n-engines.yml` installs the same three browsers and took 18 min 27 s at most, so its
-    # limit until ten runs of this job exist; then 2 x the longest, rounded up to 5 (reusable-workflows.md §13).
+    # Not measured since the browsers come in an image: 40 until ten such runs exist, then 2 x the longest, rounded up
+    # to 5 (reusable-workflows.md §13).
     timeout-minutes: 40
     permissions:
       contents: read
@@ -1028,23 +1029,29 @@ jobs:
       - name: Install the package and its workspace dependencies
         run: node ci-install.mjs --frozen-lockfile --filter "@galanov-and-co/headless-components..."
 
-      - name: Install the browsers
-        run: pnpm -C packages/headless-components exec playwright install --with-deps chromium firefox webkit
-
       - name: Build the Storybook
         run: pnpm -C packages/headless-components storybook:build
 
-      # A step per browser, so the log shows each one's own test count, and a red one hides no other.
-      - name: Chromium
-        run: pnpm -C packages/headless-components exec playwright test --project='chromium-*'
-
-      - name: Firefox
-        if: ${{ !cancelled() }}
-        run: pnpm -C packages/headless-components exec playwright test --project='firefox-*'
-
-      - name: WebKit
-        if: ${{ !cancelled() }}
-        run: pnpm -C packages/headless-components exec playwright test --project='webkit-*'
+      # In Playwright's image, which holds the browsers and the system packages they need: installing those here takes as
+      # long as Ubuntu's package mirror does. The tag is the installed Playwright's version.
+      # One run per browser, so the log shows each one's own test count, and a red one hides no other.
+      - name: Test in Chromium, Firefox and WebKit
+        working-directory: packages/headless-components
+        run: |
+          playwright="$(node -p 'require("@playwright/test/package.json").version')"
+          failed=0
+          for browser in chromium firefox webkit; do
+            echo "::group::${browser}"
+            docker run --rm --init --ipc=host \
+              -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$PWD" \
+              -v "$(command -v node):/usr/local/bin/node:ro" \
+              -e CI -e GITHUB_ACTIONS \
+              "mcr.microsoft.com/playwright:v${playwright}-resolute" \
+              bash -c 'PATH="$PWD/node_modules/.bin:$PATH" exec playwright test --project="$0-*"' "$browser" \
+              || { failed=1; echo "::error::The ${browser} tests failed"; }
+            echo "::endgroup::"
+          done
+          exit "$failed"
 
   # The one check the ruleset requires (tools/gh-repo-config/required-checks.json). `always()` makes it
   # report even when a job it needs failed or was cancelled, so a red shard is a red Build & Test and
