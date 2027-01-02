@@ -1,5 +1,12 @@
 # Changelog
 
+## [13.2.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v13.2.2...create-gco-app-v13.2.3) (2027-01-02)
+
+
+### Dependencies
+
+* **create-gco-app:** Update first-party pins ([#2318](https://github.com/galanov-and-co/gco-devkit/issues/2318)) ([60636ff](https://github.com/galanov-and-co/gco-devkit/commit/60636ff270de9ec9e6b2ea06ac7020e51f5d39b1))
+
 ## [13.2.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v13.2.1...create-gco-app-v13.2.2) (2027-01-01)
 
 
