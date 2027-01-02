@@ -60,7 +60,7 @@ export interface VideoFile extends ImageFile {
   readonly durationS?: number;
 }
 
-/** A job's state: in progress, with the last failed poll's error after a wait's timeout, or final. */
+/** A job's state: in progress, with the most recent poll's error after a wait's timeout if that poll failed, or final. */
 export type JobState<F> =
   | { readonly status: 'in_progress'; readonly lastError?: ErrorInfo }
   | { readonly status: 'finished'; readonly files: readonly F[]; readonly cost: Cost }
@@ -383,6 +383,7 @@ function jobObject(job: HeldJob, meta: JobMeta): Job<VideoFile> {
           let retryAfterMs: number | undefined;
           try {
             const polled = await pollJob(job, signal);
+            lastError = undefined;
             if (polled.status !== 'in_progress') return stateOf(job, polled);
             retryAfterMs = polled.retryAfterMs;
           } catch (thrown) {

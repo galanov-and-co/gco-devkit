@@ -130,7 +130,7 @@ if (state.status === 'finished') {
     progress.
   - `wait({ timeoutMs, signal })` reads until the job is final: at once, then after `mediaPollMs` (1 s), doubling
     to `mediaPollMaxMs` (10 s). A failed read does not end it. At `timeoutMs` (default `mediaWaitMs`, 15 minutes)
-    it resolves `in_progress`, with `lastError` when a read failed; it rejects only on its signal.
+    it resolves `in_progress`, with `lastError` when the most recent read failed; it rejects only on its signal.
   - `cancel()` sends one cancel request ([below](#cancel)).
 
   A finished job's `files` are `ImageFile`s: `url`; `type`, as fal returned it, since the package converts

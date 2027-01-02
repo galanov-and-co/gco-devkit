@@ -414,6 +414,16 @@ describe.each(KINDS)('a %s job: wait() and the poll schedule', (kind) => {
     await expect(waited).resolves.toEqual({ status: 'in_progress' });
   });
 
+  it('answers in progress with no lastError when a poll succeeded after the failed one', async () => {
+    const { job, media } = await waiting({
+      poll: [new PollFailure('auth', 'fal answered 401', { replied: true }), inProgress()],
+    });
+    const waited = job.wait({ timeoutMs: 30_000 });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await expect(waited).resolves.toEqual({ status: 'in_progress' });
+    expect(media.of('poll').length).toBeGreaterThan(1);
+  });
+
   it('a poll with no reply after mediaFailMs fails that poll only, and the wait polls again', async () => {
     const { job, media, start } = await waiting({ poll: ['never', finished()] });
     const waited = job.wait();
