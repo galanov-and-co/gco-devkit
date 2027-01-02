@@ -469,6 +469,18 @@ describe('schema verify: status drift', () => {
     expect(lines.some((entry) => entry.includes('#152: CLOSED'))).toBe(false);
   });
 
+  it('says schema drift was found too when the status read then fails, and only then', async () => {
+    const line = 'issues schema verify: the schema drift above (1 finding(s)) was found before the status read failed.';
+    for (const drifts of [true, false]) {
+      const store = cleanStore();
+      store.endlessItems = true;
+      if (drifts) store.issueTypes = store.issueTypes.filter((name) => name !== 'Feature');
+      const { code, lines } = await runSchema(['schema', 'verify'], store);
+      expect(code).toBe(EXIT_CANNOT_RUN);
+      expect(lines.includes(line)).toBe(drifts);
+    }
+  });
+
   it('pages every item, asking for archived and unarchived items alike', async () => {
     const store = cleanStore();
     for (let number = 100; number < 250; number += 1) store.items.push(issue({ number }));

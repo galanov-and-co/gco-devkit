@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED, type GhResult } from '../src/gh.js';
 import { mutations, refusedReply } from './helpers.js';
-import { cleanStore, runSchema, type Store } from './schema-double.js';
+import { cleanStore, REFUSED, runSchema, type Store } from './schema-double.js';
 import { schemaText } from './schema-fixtures.js';
 
 let sandbox: string;
@@ -212,6 +212,46 @@ describe('schema verify', () => {
       'bot_label_missing: gco-portfolio label `renovate` — named by: renovate.json → local>galanov-and-co/gco-devkit//configs/renovate/default · live: absent',
     );
     expect(text).toContain('bot_label_missing: gco-wiki label `renovate`');
+  });
+
+  it('reads a preset as JSON5, as Renovate does', async () => {
+    const store = cleanStore();
+    store.repositories[0]!.files = { renovate: '{ "extends": ["local>galanov-and-co/gco-devkit"] }' };
+    store.presets['galanov-and-co/gco-devkit/default.json'] = '{\n  // a comment\n  "labels": ["from-preset"],\n}';
+    const { code, text } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(text).toContain('bot_label_missing: gco-portfolio label `from-preset`');
+    expect(text).not.toContain('does not parse');
+  });
+
+  it('exits 2 when GitHub refuses a bot configuration file, naming it, in verify and in apply', async () => {
+    for (const argv of [['schema', 'verify'], ['schema', 'apply', '--apply']]) {
+      const store = cleanStore();
+      store.refuseFiles = ['gco-wiki/renovate'];
+      const { code, text, calls } = await runSchema(argv, store);
+      expect(code).toBe(EXIT_CANNOT_RUN);
+      expect(text).toContain('  gco-wiki: renovate.json');
+      expect(text).toContain(`GitHub: ${REFUSED}`);
+      expect(text).not.toContain('match —');
+      expect(calls.some((call) => call.query.startsWith('mutation'))).toBe(false);
+    }
+  });
+
+  it('exits 2 when GitHub refuses a preset, and only notes one in a repository that does not exist', async () => {
+    const extending = { renovate: '{ "extends": ["local>galanov-and-co/gco-devkit"] }' };
+    const refused = cleanStore();
+    refused.repositories[0]!.files = extending;
+    refused.refusePresets = 'FORBIDDEN';
+    const failed = await runSchema(['schema', 'verify'], refused);
+    expect(failed.code).toBe(EXIT_CANNOT_RUN);
+    expect(failed.text).toContain('  galanov-and-co/gco-devkit: default.json');
+
+    const missing = cleanStore();
+    missing.repositories[0]!.files = extending;
+    missing.refusePresets = 'NOT_FOUND';
+    const noted = await runSchema(['schema', 'verify'], missing);
+    expect(noted.code).toBe(EXIT_OK);
+    expect(noted.text).toContain('does not resolve to a readable file');
   });
 
   it('reads release-please labels, and notes a bot config that does not parse without failing', async () => {
