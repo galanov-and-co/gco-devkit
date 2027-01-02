@@ -1,0 +1,25 @@
+/* Plain styling for the examples only; not part of the package. */
+[data-example] [role='listbox'] {
+  padding: 0.25rem;
+  border: 1px solid #555;
+  background: #fff;
+  list-style: none;
+}
+
+@supports (position-area: block-end span-inline-end) {
+  [data-example] [role='listbox'] {
+    inset: auto;
+    margin: 0;
+    min-inline-size: anchor-size(self-inline);
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block;
+  }
+}
+
+[data-example] [role='option'] {
+  padding: 0.375rem;
+}
+
+[data-example] [role='option'][aria-selected='true'] {
+  background: #ddd;
+}

@@ -17,6 +17,7 @@
       "packages/do-scheduler",
       "packages/eslint-rules",
       "packages/failed-queue",
+      "packages/headless-components",
       "packages/issues",
       "packages/llm",
       "packages/mail",
