@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.4](https://github.com/galanov-and-co/gco-devkit/compare/agent-pi-v1.0.3...agent-pi-v1.0.4) (2027-01-02)
+
+
+### Bug Fixes
+
+* correct small defects in the packages, shared workflows and project template ([#2324](https://github.com/galanov-and-co/gco-devkit/issues/2324)) ([5bae57d](https://github.com/galanov-and-co/gco-devkit/commit/5bae57d9f4a42e2787f3ecede6a8fc96443dd6e1))
+
 ## [1.0.3](https://github.com/galanov-and-co/gco-devkit/compare/agent-pi-v1.0.2...agent-pi-v1.0.3) (2026-12-17)
 
 
