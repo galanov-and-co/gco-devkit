@@ -47,14 +47,15 @@ function editedKeys(
     if (isManual(value)) continue;
     const differs = entry === undefined || entry.kind === 'manual' || entry.value !== valueHash(messageOf(value));
     if (!differs) continue;
-    if (isCopied(english[key])) {
-      if (messageOf(value) !== english[key]?.message) copied.push(key);
+    const source = Object.hasOwn(english, key) ? english[key] : undefined;
+    if (isCopied(source)) {
+      if (messageOf(value) !== source?.message) copied.push(key);
     } else if (entry === undefined) unrecorded.push(key);
     else edited.push(key);
   }
   const deleted = isPseudo(tag)
     ? []
-    : Object.keys(entries).filter((key) => catalog[key] === undefined && entries[key]?.kind !== 'manual' && Object.hasOwn(english, key) && !isCopied(english[key]));
+    : Object.keys(entries).filter((key) => !Object.hasOwn(catalog, key) && entries[key]?.kind !== 'manual' && Object.hasOwn(english, key) && !isCopied(english[key]));
   return { unrecorded, edited, copied, deleted };
 }
 

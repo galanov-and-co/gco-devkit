@@ -805,6 +805,21 @@ describe('preflight', () => {
     ]);
   });
 
+  it.each(['constructor', 'toString', '__proto__'])('Catalogs: refuses an en.json key and a field named %s, which every object already has', (name) => {
+    const root = translatedFixture('web-only');
+    const file = path.join(root, 'i18n/en.json');
+    const original = readFileSync(file, 'utf8');
+    // Written as text: an object literal or an assignment would set the prototype for `__proto__`.
+    writeFileSync(file, original.replace('{', `{ "${name}": { "message": "Hi", "context": "A greeting on the home page." },`));
+    expect(lines(runPreflight(root, 'sync'))).toContain(
+      `i18n/en.json ${name}: is a name every JavaScript object already has. | rename the key in i18n/en.json.`,
+    );
+    writeFileSync(file, original.replace('"message"', `"${name}": 1, "message"`));
+    expect(lines(runPreflight(root, 'sync'))).toEqual([
+      expect.stringContaining(`has an unknown field "${name}"; the fields are message, context,`),
+    ]);
+  });
+
   it("Catalogs: refuses an en.json field it does not know or of the wrong type, naming the key; accepts each field's type", () => {
     const root = translatedFixture('web-only');
     const en = readJson<Record<string, Record<string, unknown>>>(root, 'i18n/en.json');
