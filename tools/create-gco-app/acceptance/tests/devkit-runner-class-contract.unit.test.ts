@@ -347,9 +347,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // route (`# runner-class: fleet`), read in gco-wiki on 2026-10-06.
     // 59 -> 58: `gco-infra/.github/workflows/postgres-image.yml#build` left the ledger: the
     // workflow was deleted with the hub draft (gco-infra#498).
-    // 58 -> 62: the production deploy reusable's `#resolve` and `#deploy` joined, and the
-    // staging deploy callers gco-iam and nightale moved out of release.yml (recorded beside
-    // their entries above).
+    // 58 -> 62: the production deploy reusable's `#resolve` and `#deploy` joined (recorded
+    // beside their entries above); the other two were rows for other repositories' jobs.
     // 62 -> 60: `gco-go-deploy.yml#validate` and `#deploy` left with the reusable, deleted
     // once no repository called it.
     // 60 -> 61 -> 60: a one-off retag of vrt-runner's release parts joined and left with its

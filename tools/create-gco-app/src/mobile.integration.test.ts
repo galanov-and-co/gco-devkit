@@ -707,11 +707,8 @@ describe('createProject — mobile component', () => {
     const targetDir = await scaffoldMobileOnly();
     const pkg = await readJson(path.join(targetDir, 'mobile', 'app', 'package.json'));
     const devDeps = pkg['devDependencies'] as Record<string, string>;
-    // jest-expo declares four peers and marks two of them optional (`expo`,
-    // `react-server-dom-webpack`), leaving two NON-optional: `react-native`,
-    // already a direct dependency of the emitted mobile package, and this one,
-    // which nothing else declares. pnpm installs a missing peer by itself, at a
-    // version it chooses; declared, the preset keeps the version checked below.
+    // jest-expo needs the preset as a peer. Undeclared, pnpm would choose its
+    // version; declared, it keeps the one checked below.
     expect(devDeps['jest-expo']).toBe('catalog:expo');
     expect(devDeps['@react-native/jest-preset']).toBe('catalog:mobile');
 
