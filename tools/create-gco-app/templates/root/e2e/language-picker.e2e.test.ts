@@ -2,7 +2,13 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
 import { OFFER_DISMISSED_COOKIE } from './helpers/offer-dismissed.js';
-import { pageJson, shippedLanguages, websiteURL, WEBSITES } from './helpers/websites.js';
+import {
+  pageJson,
+  serverRendered,
+  shippedLanguages,
+  websiteURL,
+  WEBSITES,
+} from './helpers/websites.js';
 
 /**
  * The header's language picker and the suggestion line, walked on the first website `.gco.spec.json` declares. The
@@ -26,6 +32,7 @@ test.skip(unshipped.length > 0, `${website?.name} does not ship ${unshipped.join
 
 const DESKTOP = { width: 1280, height: 800 };
 const NARROW = { width: 375, height: 812 };
+const SSR = website !== undefined && serverRendered(website);
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -202,7 +209,7 @@ test.describe('the suggestion line @smoke', () => {
     const href = await offer.locator('[data-lang-offer-link]').getAttribute('href');
     expect(new URL(href ?? '', page.url()).pathname).toBe(`${base}de/`);
     // In static mode the module fetches the line's strings; in SSR mode the server sends the line in the page.
-    const fetched = (await offer.getAttribute('data-lang-suggestion')) === null ? 1 : 0;
+    const fetched = SSR ? 0 : 1;
     expect(offerFetches).toHaveLength(fetched);
     const withOffer = await places(page);
     await offer.locator('[data-lang-offer-close]').click();
@@ -210,6 +217,8 @@ test.describe('the suggestion line @smoke', () => {
     expect(await cookie(page, OFFER_DISMISSED_COOKIE.name)).toBe(OFFER_DISMISSED_COOKIE.value);
     await page.reload();
     await moduleRan(page);
+    // Static mode ships the line hidden for the module; SSR mode renders none after a dismissal.
+    await expect(page.locator('[data-lang-offer]')).toHaveCount(SSR ? 0 : 1);
     await expect(offer).toBeHidden();
     expect(offerFetches).toHaveLength(fetched);
     expect(await places(page), 'the offer moved the page').toEqual(withOffer);

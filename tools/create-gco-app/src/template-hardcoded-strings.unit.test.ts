@@ -118,7 +118,7 @@ describe('no-hardcoded-user-string against the shipped website template', () => 
     expect(lintAstro(picker, 'LanguagePicker.astro').map(reportedTextOf)).toEqual([]);
   });
 
-  it('reports nothing on the suggestion line: it ships empty, and the script fills it from the offer file', async () => {
+  it('reports nothing on the suggestion line: its texts are expressions in SSR mode, and the script fills them in static mode', async () => {
     const offer = await readShipped('ui-library/src/components/language-offer/LanguageOffer.astro');
 
     expect(offer).toContain('data-lang-offer-line');

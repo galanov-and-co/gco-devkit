@@ -352,13 +352,13 @@ describe("every fleet-route job's own caches are off on the fleet (§11)", () =>
       problems.push(...found.problems);
       fleetJobs.push(...found.fleetJobs);
     }
-    // Not vacuous: the jobs read are exactly the fleet-route map's local fleet jobs (another repository's are keyed by
-    // path), so the jobs that once cached on the fleet are among them and the hosted engines job is not.
-    const localFleet = [...FLEET_ROUTE_CONTRACT.keys()].filter((job) => !job.includes('/')).sort();
-    expect(localFleet).toEqual(
+    // Not vacuous: the jobs read are exactly the fleet-route map's jobs, so the jobs that once cached on the fleet are
+    // among them and the hosted engines job is not.
+    const fleetMap = [...FLEET_ROUTE_CONTRACT.keys()].sort();
+    expect(fleetMap).toEqual(
       expect.arrayContaining(['devkit-ci.yml#ci', 'gco-go-ci.yml#quality', 'gco-openapi-ci.yml#manifest-gate']),
     );
-    expect(fleetJobs.sort()).toEqual(localFleet);
+    expect(fleetJobs.sort()).toEqual(fleetMap);
     expect(problems, problems.join('\n')).toEqual([]);
   });
 

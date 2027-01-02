@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { OFFER_DISMISSED_COOKIE } from './helpers/offer-dismissed.js';
-import { shippedLanguages, websiteURL, WEBSITES } from './helpers/websites.js';
+import { serverRendered, shippedLanguages, websiteURL, WEBSITES } from './helpers/websites.js';
 
 /**
  * The proof that this suite runs with the website's suggestion line dismissed (`helpers/offer-dismissed.ts`): on a
@@ -37,8 +37,10 @@ for (const website of WEBSITES) {
     );
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
     // Static mode ships the line hidden for the module; SSR mode renders none after a dismissal.
+    const line = page.locator('[data-lang-offer]');
+    await expect(line).toHaveCount(serverRendered(website) ? 0 : 1);
+    await expect(line).toBeHidden();
     await expect(page.locator('[data-lang-suggestion]')).toHaveCount(0);
-    await expect(page.locator('[data-lang-offer]')).toBeHidden();
     expect(offerFetches).toEqual([]);
   });
 }

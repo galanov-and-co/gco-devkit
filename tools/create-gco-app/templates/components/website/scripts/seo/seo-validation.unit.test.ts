@@ -3,16 +3,18 @@
  */
 
 import { stripIsolates } from '@galanov-and-co/i18n';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { serverT } from '../../src/i18n/server-t.ts';
+import { buildFrontendModeContent, FRONTEND_MODE_FILE } from '../frontend-mode.ts';
 import { loadConfig } from './seo-validation.config.ts';
 import type { SeoValidationConfig } from './seo-validation.config.ts';
 import {
   extractSeoData,
+  runSEOValidation,
   validateHTMLFile,
   validateSitemap,
   type SEOValidationResult,
@@ -291,5 +293,33 @@ describe('the length band counts what a reader sees', () => {
     expect(result.warnings).toContain(
       `Title too long (${stripped.length} chars). Recommended: 30-60 characters.`,
     );
+  });
+});
+
+describe('a build with no page', () => {
+  let website: string;
+  beforeEach(() => {
+    website = mkdtempSync(path.join(tmpdir(), 'seo-empty-'));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(website, { recursive: true, force: true });
+  });
+
+  it('fails the check with exit 1', async () => {
+    const mode = path.join(website, FRONTEND_MODE_FILE);
+    mkdirSync(path.dirname(mode), { recursive: true });
+    writeFileSync(mode, buildFrontendModeContent('static'));
+    mkdirSync(path.join(website, 'dist'));
+    vi.spyOn(process, 'cwd').mockReturnValue(website);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const exit = vi.spyOn(process, 'exit').mockImplementation((code) => {
+      throw new Error(`exit ${String(code)}`);
+    });
+
+    await expect(runSEOValidation()).rejects.toThrow('exit 1');
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('No HTML files found in dist'));
   });
 });

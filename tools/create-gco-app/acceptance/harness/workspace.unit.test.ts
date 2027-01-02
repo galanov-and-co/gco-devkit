@@ -685,7 +685,8 @@ describe('copyScaffold — copy ladder', () => {
     await writeFile(path.join(projectDir, 'keep.txt'), 'x\n');
     const bindDir = await mkdtemp(path.join(tmpdir(), 'sk-'));
     const server = createServer();
-    await new Promise<void>((resolve) => {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
       server.listen(path.join(bindDir, 'd.sock'), () => {
         resolve();
       });

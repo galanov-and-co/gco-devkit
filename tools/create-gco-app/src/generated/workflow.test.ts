@@ -71,6 +71,10 @@ describe('workflowMarkProblem', () => {
 
   it('names what an unmarked file lacks', () => {
     expect(workflowMarkProblem(CI, 'name: CI\n')).toContain(WHOLE_FILE_MARK);
-    expect(workflowMarkProblem(RELEASE, `${RELEASE_BEGIN_MARK}\n`)).toContain(RELEASE_END_MARK);
+    expect(workflowMarkProblem(RELEASE, `${RELEASE_BEGIN_MARK}\n`)).toBe(`no line reads "${RELEASE_END_MARK}"`);
+    expect(workflowMarkProblem(RELEASE, `name: old\n${RELEASE_END_MARK}\n`)).toBe(`line 1 is not "${RELEASE_BEGIN_MARK}"`);
+    expect(workflowMarkProblem(RELEASE, 'name: old\n')).toBe(
+      `line 1 is not "${RELEASE_BEGIN_MARK}", and no line reads "${RELEASE_END_MARK}"`,
+    );
   });
 });
