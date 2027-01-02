@@ -69,8 +69,9 @@
 # nor its last-updated time is a heartbeat, and `$GITHUB_STEP_SUMMARY` is per-run and
 # expires with retention. Liveness is H1 (a `gco-doctor` conformance rule requiring a
 # scheduled caller to exist; offline, and a required check) plus H2 (this job's own
-# skipped-run detection, in the composite action). H3 — a network liveness assertion
-# inside `gco-doctor` — is deferred with its reasoning as `gco-devkit#300`.
+# skipped-run detection, in the composite action). Nothing checks for a schedule that
+# stopped and never resumed: a network check inside `gco-doctor` would make an offline
+# required check depend on GitHub's API, and would have to pass whenever that API fails.
 
 name: Expo Adoptable SDK
 

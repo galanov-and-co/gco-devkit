@@ -23,9 +23,8 @@ import type { Rule, RuleResult } from '../types.js';
  * tree, and its job is a REQUIRED check, so deleting or un-scheduling the notifier
  * cannot merge. The notifier's own skipped-run detection (H2) answers *did the scheduler
  * actually fire*. The residual — a schedule that stopped and never resumed, through
- * disabled Actions or a metered spend cap — is H3, deferred with its full reasoning as
- * `galanov-and-co/gco-devkit#300`. It is deferred, not dropped: it would make a
- * currently-offline required check network-dependent, would need `actions: read` on
+ * disabled Actions or a metered spend cap — is checked by nothing. A check here would make
+ * a currently-offline required check network-dependent, would need `actions: read` on
  * every `gco-doctor` caller portfolio-wide, and would have to fail OPEN on API errors,
  * because reddening every pull request in the portfolio during a GitHub incident is an
  * outage rather than a control.
