@@ -2,8 +2,7 @@
  * The fleet-route map: the fleet-routable jobs from target-runner-topology.md, with its frontend jobs under their
  * `gco-website-*` names, plus `gco-issue-reference.yml#issue-reference` (gco-devkit#631),
  * `gco-website-ci.yml#deploy_dry_run` (the no-install deploy check) and `gco-postgres-ci.yml#check` (a Postgres
- * database package's generated files, gco-devkit#948), keyed `<workflow>#<job>`, or
- * `<repo>/.github/workflows/<workflow>#<job>` for another repository's.
+ * database package's generated files, gco-devkit#948), keyed `<workflow>#<job>`.
  *
  * A leaf module, shared by the runner-class contract (which checks every local route against it) and the
  * fleet-cache contract (which must read every local fleet job it names).
@@ -62,6 +61,4 @@ export const FLEET_ROUTE_CONTRACT: ReadonlyMap<string, RunnerRoute> = new Map<st
   ["devkit-acceptance-nightly.yml#acceptance-ledger", "FLEET"],
   ["devkit-renovate-records.yml#write", "FLEET"],
   ["devkit-deferred-updates.yml#pull-request", "FLEET"],
-  ["gco-infra/.github/workflows/ci.yml#quality", "FLEET"],
-  ["gco-iam/.github/workflows/utils-ci.yml#quality", "FLEET"],
 ]);
