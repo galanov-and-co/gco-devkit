@@ -20,7 +20,9 @@
 // surface it hit. Either one still fails the read: a surface not read shows nothing agrees.
 //
 // A REFUSED FILE IS NOT AN ABSENT ONE. GitHub answers both with `null`, and says which in the
-// reply's `errors`, so a refused bot configuration or preset fails the read.
+// reply's `errors`, so a refused bot configuration or preset fails the read. A preset's repository
+// the token cannot see is the exception: GitHub answers NOT_FOUND, as for one that does not exist,
+// so it is only noted.
 //
 // A BOT CONFIGURATION THAT DOES NOT PARSE is not store drift, so it does not fail the read; it
 // is returned as a note the CLI prints, because a config nobody can read names labels nobody
@@ -421,7 +423,8 @@ export async function readLiveStore({
     const unique = [...new Map(presetUsers.map((user) => [`${user.preset.owner}/${user.preset.repo}/${user.preset.file}`, user.preset])).values()];
     const presets = await runGraphql({ context, query: buildPresetsQuery({ presets: unique }) });
     if (!presets.ok) return { ok: false, message: ['issues schema: could not read the Renovate presets the repositories extend.', ...presets.cause] };
-    // A repository that does not exist is the config's mistake, noted below; any other error is a file not read.
+    // NOT_FOUND is a repository that does not exist or that the token cannot see, only noted below; any other error
+    // is a file not read.
     const unread = presets.errors.filter((error) => error.type !== 'NOT_FOUND');
     if (unread.length > 0) {
       const refused = unread.flatMap(({ field }) => {
