@@ -57,6 +57,11 @@ describe('unsent', () => {
     });
   });
 
+  it('keeps the reason', () => {
+    const error = new AgentError('auth', 'locked', { reason: 'account_needs_top_up' });
+    expect(unsent(error)).toMatchObject({ reason: 'account_needs_top_up', sent: false });
+  });
+
   it('an error not marked has no sent', () => {
     expect(new AgentError('auth', 'no').info()).not.toHaveProperty('sent');
   });

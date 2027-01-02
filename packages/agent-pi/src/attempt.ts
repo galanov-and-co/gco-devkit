@@ -19,6 +19,7 @@ import {
   AgentError,
   ERROR_KINDS,
   type ErrorKind,
+  type ErrorReason,
   type ImagePart,
   isImageType,
   type PictureLink,
@@ -143,7 +144,11 @@ export interface AttemptRecord {
   /** What the request cost; absent for a request that never left. */
   readonly cost?: AttemptCost;
   /** What failed the request before Pi sent it, by the package's kind. */
-  readonly failure?: { readonly kind: ErrorKind; readonly message: string };
+  readonly failure?: {
+    readonly kind: ErrorKind;
+    readonly message: string;
+    readonly reason?: ErrorReason;
+  };
 }
 
 interface Diagnosed {
@@ -185,5 +190,9 @@ export function failureOf(record: AttemptRecord | undefined): AgentError | undef
   const failure = record?.failure;
   if (failure === undefined || !(ERROR_KINDS as readonly string[]).includes(failure.kind))
     return undefined;
-  return new AgentError(failure.kind, failure.message);
+  return new AgentError(
+    failure.kind,
+    failure.message,
+    failure.reason === undefined ? {} : { reason: failure.reason },
+  );
 }

@@ -14,6 +14,9 @@ const REFUSED = /content_policy_violation|"flagged_input"|finish_reason: content
 const NETWORK =
   /^Connection error\.|fetch failed|\bE(?:CONNREFUSED|CONNRESET|TIMEDOUT|PIPE|AI_AGAIN|NOTFOUND)\b|^Request timed out\.|finish_reason: network_error|^Stream ended without finish_reason|^terminated(?:$|:)/;
 
+/** fal's refusal of a good key on an account with no balance left, as `User is locked. Reason: TOP_UP`. */
+const NEEDS_TOP_UP = /\buser is locked\b.*\btop[ _-]?up\b/is;
+
 function kindOfStatus(status: number): ErrorKind {
   if (status === 401 || status === 403) return 'auth';
   // An API key's limit: the breaker is for subscriptions.
@@ -32,5 +35,10 @@ function kindOf(detail: string): ErrorKind {
 
 /** The error for the string Pi gave a failed request. */
 export function classifyError(detail: string): AgentError {
-  return new AgentError(kindOf(detail), detail || 'Pi reported a failed request with no detail');
+  const kind = kindOf(detail);
+  return new AgentError(
+    kind,
+    detail || 'Pi reported a failed request with no detail',
+    kind === 'auth' && NEEDS_TOP_UP.test(detail) ? { reason: 'account_needs_top_up' } : {},
+  );
 }

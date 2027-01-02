@@ -494,7 +494,7 @@ describe.each(KINDS)('a %s job: before acceptance', (kind) => {
     expect(media.of('submit')[0]!.request!.signal).toBe(signal);
   });
 
-  it('a refused submit moves to the next cell; the error that ends the call keeps sent false only when no attempt sent', async () => {
+  it('a refused submit moves to the next cell; the error that ends the call keeps the last one’s reason, and sent false only when no attempt sent', async () => {
     const unsent = made({
       submit: [
         new AgentError('limit', 'busy', { sent: false }),
@@ -519,6 +519,17 @@ describe.each(KINDS)('a %s job: before acceptance', (kind) => {
     );
     expect(once.kind).toBe('auth');
     expect(once.sent).toBeUndefined();
+
+    const locked = made({
+      submit: [
+        new AgentError('limit', 'busy'),
+        new AgentError('auth', 'locked', { reason: 'account_needs_top_up' }),
+      ],
+    });
+    const last = await failure(() =>
+      locked.jobs.create(kind, { input: INPUT, model: CATEGORY[kind] }),
+    );
+    expect(last.reason).toBe('account_needs_top_up');
   });
 
   it('a submit with no reply to read moves to no next cell', async () => {

@@ -199,7 +199,10 @@ function withRetryAfter(
   const retryAfterMs = retryAfterOf(reply);
   return retryAfterMs === undefined
     ? error
-    : new AgentError(error.kind, error.message, { retryAfterMs });
+    : new AgentError(error.kind, error.message, {
+        ...(error.reason === undefined ? {} : { reason: error.reason }),
+        retryAfterMs,
+      });
 }
 
 /** A reply that is not ok, as the error fal's body states, or its status alone, with its `Retry-After`. */
@@ -505,6 +508,7 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
     const stated = statedBy(reply);
     return new PollFailure(stated.kind, stated.message, {
       replied: true,
+      ...(stated.reason === undefined ? {} : { reason: stated.reason }),
       ...(stated.retryAfterMs === undefined ? {} : { retryAfterMs: stated.retryAfterMs }),
     });
   };

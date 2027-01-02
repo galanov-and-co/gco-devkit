@@ -1470,6 +1470,7 @@ class RunEngine implements Stoppable, Orchestration {
         type: 'error',
         kind: error.kind,
         message: error.message,
+        ...(error.reason === undefined ? {} : { reason: error.reason }),
         attempts: [...attempts],
         ...(resets.length > 0 ? { resets: perHarness(resets) } : {}),
       });

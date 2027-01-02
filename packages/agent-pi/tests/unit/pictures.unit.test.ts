@@ -98,28 +98,41 @@ describe('a picture on Pi', () => {
     expect(JSON.stringify(chat.calls[0]!.body)).not.toContain(b64);
   });
 
-  it('an upload that fails sends no model request, and the session fails with the upload’s kind', async () => {
-    const chat = chatFetch(answer('seen', USAGE));
-    const link = () => Promise.reject(new AgentError('transient', 'fal gave no reply in 60 s'));
-    const access = {
-      kind: 'apiKey',
-      provider: 'fal',
-      apiKey: KEY,
-      endpoint: fal.text,
-      link,
-    } as const;
-    const session = await piSession(
-      chat,
-      [{ type: 'image', mediaType: 'image/png', data: PIXEL }],
-      specOf({ access }),
-    );
-    expect(chat.calls).toEqual([]);
-    expect(session.events.at(-1)).toMatchObject({
-      type: 'error',
-      error: { kind: 'transient', message: 'fal gave no reply in 60 s', sent: false },
-    });
-    expect(session.events.at(-1)).not.toHaveProperty('cost');
-  });
+  it.each([
+    ['kind', { kind: 'transient', message: 'fal gave no reply in 60 s' }],
+    ['reason', { kind: 'auth', message: 'locked', reason: 'account_needs_top_up' }],
+  ] as const)(
+    'an upload that fails sends no model request, and the session fails with the upload’s %s',
+    async (_, failed) => {
+      const chat = chatFetch(answer('seen', USAGE));
+      const link = () =>
+        Promise.reject(
+          new AgentError(
+            failed.kind,
+            failed.message,
+            'reason' in failed ? { reason: failed.reason } : {},
+          ),
+        );
+      const access = {
+        kind: 'apiKey',
+        provider: 'fal',
+        apiKey: KEY,
+        endpoint: fal.text,
+        link,
+      } as const;
+      const session = await piSession(
+        chat,
+        [{ type: 'image', mediaType: 'image/png', data: PIXEL }],
+        specOf({ access }),
+      );
+      expect(chat.calls).toEqual([]);
+      expect(session.events.at(-1)).toMatchObject({
+        type: 'error',
+        error: { ...failed, sent: false },
+      });
+      expect(session.events.at(-1)).not.toHaveProperty('cost');
+    },
+  );
 });
 
 describe('a media type the core did not check, handed to the adapter', () => {

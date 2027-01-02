@@ -106,6 +106,23 @@ describe('fallback before output', () => {
     }
   });
 
+  it('an error’s reason is on the event of its attempt and on the run’s final error', async () => {
+    const reason = 'account_needs_top_up';
+    const { agent } = subscriptionCells({
+      turns: [
+        [
+          { type: 'text', delta: 'out' },
+          { type: 'error', kind: 'auth', reason },
+        ],
+      ],
+    });
+    const events = await collect(agent.run({ input: 'x', model: 'review' }));
+    expect(final(events)).toMatchObject({ type: 'error', kind: 'auth', reason });
+    expect(events.find((event) => event.type === 'turn.finished')).toMatchObject({
+      error: { kind: 'auth', reason },
+    });
+  });
+
   it('movesOn moves on the listed kinds only, for both accesses', () => {
     for (const kind of ERROR_KINDS) {
       expect(movesOn(kind, 'subscription')).toBe(MOVES_ON_SUBSCRIPTION.includes(kind));

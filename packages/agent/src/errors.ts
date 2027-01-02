@@ -15,10 +15,18 @@ export const ERROR_KINDS = [
 
 export type ErrorKind = (typeof ERROR_KINDS)[number];
 
+/**
+ * What an error's kind leaves open, where the vendor's reply says it. `account_needs_top_up`: the key is good, and the
+ * vendor refuses every request until the account is topped up. Its kind is `auth`, as a bad key's is.
+ */
+export type ErrorReason = 'account_needs_top_up';
+
 /** An error as events and the stream carry it: plain data, never a key or a spec. */
 export interface ErrorInfo {
   kind: ErrorKind;
   message: string;
+  /** Set only where the vendor's reply says it. */
+  reason?: ErrorReason;
   /** A subscription limit's reset time, ISO 8601, when the vendor gives one. */
   resetsAt?: string;
   /** The retries made, on the last failure of a retried turn or attempt. */
@@ -47,6 +55,7 @@ export interface SkippedHarness {
 }
 
 interface AgentErrorDetails {
+  reason?: ErrorReason;
   resetsAt?: string;
   retries?: number;
   retryAfterMs?: number;
@@ -61,6 +70,7 @@ interface AgentErrorDetails {
 /** The package's one error class. Adapters report their vendor's failures as one of these. */
 export class AgentError extends Error {
   readonly kind: ErrorKind;
+  readonly reason?: ErrorReason;
   readonly resetsAt?: string;
   readonly retries?: number;
   readonly retryAfterMs?: number;
@@ -73,6 +83,7 @@ export class AgentError extends Error {
     super(message, details.cause === undefined ? undefined : { cause: details.cause });
     this.name = 'AgentError';
     this.kind = kind;
+    if (details.reason !== undefined) this.reason = details.reason;
     if (details.resetsAt !== undefined) this.resetsAt = details.resetsAt;
     if (details.retries !== undefined) this.retries = details.retries;
     if (details.retryAfterMs !== undefined) this.retryAfterMs = details.retryAfterMs;
@@ -86,6 +97,7 @@ export class AgentError extends Error {
     return {
       kind: this.kind,
       message: this.message,
+      ...(this.reason === undefined ? {} : { reason: this.reason }),
       ...(this.resetsAt === undefined ? {} : { resetsAt: this.resetsAt }),
       ...(this.retries === undefined ? {} : { retries: this.retries }),
       ...(this.retryAfterMs === undefined ? {} : { retryAfterMs: this.retryAfterMs }),
@@ -96,6 +108,7 @@ export class AgentError extends Error {
   /** The same error with the retries made. */
   withRetries(retries: number): AgentError {
     return new AgentError(this.kind, this.message, {
+      ...(this.reason === undefined ? {} : { reason: this.reason }),
       ...(this.resetsAt === undefined ? {} : { resetsAt: this.resetsAt }),
       ...(this.retryAfterMs === undefined ? {} : { retryAfterMs: this.retryAfterMs }),
       ...(this.sent === false ? { sent: false as const } : {}),
@@ -186,11 +199,13 @@ export class PollFailure extends AgentError {
     message: string,
     details: {
       readonly replied: boolean;
+      readonly reason?: ErrorReason;
       readonly retryAfterMs?: number;
       readonly cause?: unknown;
     },
   ) {
     super(kind, message, {
+      ...(details.reason === undefined ? {} : { reason: details.reason }),
       ...(details.retryAfterMs === undefined ? {} : { retryAfterMs: details.retryAfterMs }),
       ...(details.cause === undefined ? {} : { cause: details.cause }),
     });

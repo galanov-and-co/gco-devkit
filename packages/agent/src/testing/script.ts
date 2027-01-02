@@ -1,6 +1,6 @@
 // The fake harness's script: what each attempt plays. Published with the fake by `./testing`.
 import type { Cost, Usage } from '../contracts.js';
-import type { ErrorKind } from '../errors.js';
+import type { ErrorKind, ErrorReason } from '../errors.js';
 
 export type FakeStep =
   /** Emitted on its own before the first text, tool call or turn end; explicit only to place it. */
@@ -26,6 +26,7 @@ export type FakeStep =
       type: 'error';
       kind: ErrorKind;
       message?: string;
+      reason?: ErrorReason;
       resetsAt?: string;
       retryAfterMs?: number;
       /** The error says no model request of the turn left. */

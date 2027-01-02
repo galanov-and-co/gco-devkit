@@ -113,6 +113,9 @@ describe('AgentError.withRetries', () => {
       retryAfterMs: 1000,
       sent: false,
     });
+    expect(
+      new AgentError('auth', 'locked', { reason: 'account_needs_top_up' }).withRetries(3).info(),
+    ).toEqual({ kind: 'auth', message: 'locked', reason: 'account_needs_top_up', retries: 3 });
     expect(new AgentError('transient', 'cut').withRetries(3).info()).toEqual({
       kind: 'transient',
       message: 'cut',

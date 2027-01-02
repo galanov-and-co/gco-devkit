@@ -210,6 +210,41 @@ describe('a job’s kind, from the read that ended it', () => {
   });
 });
 
+describe('an account locked until a top-up', () => {
+  const LOCKED = 'User is locked. Reason: TOP_UP';
+  const locked = (headers: Record<string, string> = {}): Frame => ({
+    status: 403,
+    headers,
+    body: { detail: LOCKED },
+  });
+
+  it.each([
+    ['the text seen live', 403, LOCKED, 'account_needs_top_up'],
+    ['the same in words', 403, 'User is locked. Top up your balance.', 'account_needs_top_up'],
+    ['a lock for another reason', 403, 'User is locked. Reason: REVIEW', undefined],
+    ['a bad key', 401, 'Cannot access application "openai/gpt-image-2.5".', undefined],
+    ['the words under a status that is no refusal of the key', 404, LOCKED, undefined],
+  ])('%s', (_, status, text_, reason) => {
+    const error = falError(status, { detail: text_ });
+    expect(error?.reason).toBe(reason);
+    expect(error?.info().reason).toBe(reason);
+    expect(error?.kind).toBe(status === 404 ? 'invalid' : 'auth');
+  });
+
+  it('is on the error a submit throws, with a Retry-After or without, and on the one a failed read throws', async () => {
+    const thrownBy = async (script: Script): Promise<unknown> =>
+      createFalMedia({ fetch: falDouble(script).fetch })
+        .submit(ACCESS, REQUEST)
+        .catch((thrown: unknown) => thrown);
+    const told = { kind: 'auth', reason: 'account_needs_top_up' };
+    expect(await thrownBy({ submit: [locked()] })).toMatchObject(told);
+    expect(await thrownBy({ submit: [locked({ 'retry-after': '5' })] })).toMatchObject(told);
+    const read = await endOf({ status: [locked()] });
+    expect(read).toBeInstanceOf(PollFailure);
+    expect(read).toMatchObject(told);
+  });
+});
+
 describe('a submit’s failure is its reply’s, read once', () => {
   it.each([
     ['a 401 with fal’s body', { status: 401, headers: {}, body: { detail: 'no' } }, 'auth'],

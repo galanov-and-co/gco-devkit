@@ -484,6 +484,7 @@ export async function submitOnCells(
   const ending = (last: AgentError): AgentError => {
     const unsentAll = failed.every((entry) => entry.error.sent === false);
     return new AgentError(last.kind, last.message, {
+      ...(last.reason === undefined ? {} : { reason: last.reason }),
       ...(last.resetsAt === undefined ? {} : { resetsAt: last.resetsAt }),
       ...(last.retryAfterMs === undefined ? {} : { retryAfterMs: last.retryAfterMs }),
       ...(unsentAll ? { sent: false } : {}),
