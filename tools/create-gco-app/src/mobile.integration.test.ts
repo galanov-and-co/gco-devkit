@@ -710,10 +710,8 @@ describe('createProject — mobile component', () => {
     // jest-expo declares four peers and marks two of them optional (`expo`,
     // `react-server-dom-webpack`), leaving two NON-optional: `react-native`,
     // already a direct dependency of the emitted mobile package, and this one,
-    // which nothing else pulls in. pnpm does not auto-install peers: undeclared,
-    // Jest dies at preset load before any test file and `test:unit` cannot run
-    // at all. The scaffolder's own gates never saw it — only the run tier, which runs the
-    // emitted script in a real scaffold.
+    // which nothing else declares. pnpm installs a missing peer by itself, at a
+    // version it chooses; declared, the preset keeps the version checked below.
     expect(devDeps['jest-expo']).toBe('catalog:expo');
     expect(devDeps['@react-native/jest-preset']).toBe('catalog:mobile');
 
@@ -789,6 +787,20 @@ describe('createProject — mobile component', () => {
       '@galanov-and-co/i18n',
       '@galanov-and-co/openapi-toolkit',
     ]);
+    // ESM-only, and imported by `react-native-svg/css`.
+    expect(allowlist).toEqual(
+      expect.arrayContaining([
+        'css-select',
+        'css-what',
+        'boolbase',
+        'dom-serializer',
+        'domelementtype',
+        'domhandler',
+        'domutils',
+        'entities',
+        'nth-check',
+      ]),
+    );
 
     for (const configName of ['jest.unit.config.js', 'jest.integration.config.js']) {
       const config = await readText(path.join(mobileDir, configName));
