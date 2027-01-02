@@ -1,5 +1,12 @@
 # Changelog
 
+## [13.2.4](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v13.2.3...create-gco-app-v13.2.4) (2027-01-02)
+
+
+### Bug Fixes
+
+* correct small defects in the packages, shared workflows and project template ([#2324](https://github.com/galanov-and-co/gco-devkit/issues/2324)) ([5bae57d](https://github.com/galanov-and-co/gco-devkit/commit/5bae57d9f4a42e2787f3ecede6a8fc96443dd6e1))
+
 ## [13.2.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v13.2.2...create-gco-app-v13.2.3) (2027-01-02)
 
 
