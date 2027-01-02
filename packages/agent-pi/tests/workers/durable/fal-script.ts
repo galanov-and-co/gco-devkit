@@ -162,10 +162,14 @@ function script(): (request: Request) => Promise<Response | typeof CUT> {
         const has = (): boolean => state.reports.some((entry) => entry['report'] === report);
         const until = Date.now() + ms;
         while (!has() && Date.now() < until)
-          await Promise.race([
-            new Promise<void>((resolve) => state.waiters.push(resolve)),
-            delay(until - Date.now()),
-          ]);
+          // The timer is cleared on a report: left running, it holds the test process open after the last test.
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, until - Date.now());
+            state.waiters.push(() => {
+              clearTimeout(timer);
+              resolve();
+            });
+          });
         return Response.json(logOf(state));
       }
       default:
