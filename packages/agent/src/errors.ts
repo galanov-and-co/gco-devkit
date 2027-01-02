@@ -121,7 +121,7 @@ export class AgentError extends Error {
 
 const VENDOR = 'failed on a vendor error (a server error, overload or lost connection)';
 
-/** A kind's fixed body: built from the kind and its structured fields alone, never the vendor's message. */
+/** An error's fixed body: built from the kind and its structured fields alone, never the vendor's message. */
 function body(error: ErrorInfo, transient: (vendor: string) => string): string {
   switch (error.kind) {
     case 'limit':
@@ -131,6 +131,7 @@ function body(error: ErrorInfo, transient: (vendor: string) => string): string {
     case 'transient':
       return transient(VENDOR);
     case 'auth':
+      if (error.reason === 'account_needs_top_up') return 'needs its vendor account topped up';
       return "lost its harness's login";
     case 'refusal':
       return 'was refused by the model or provider (content policy)';

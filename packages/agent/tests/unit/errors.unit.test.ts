@@ -26,6 +26,9 @@ describe('errorSentence', () => {
     expect(sentence({ kind: 'auth', message: 'x' })).toBe(
       "Session s1 lost its harness's login; create a new session.",
     );
+    expect(sentence({ kind: 'auth', message: 'x', reason: 'account_needs_top_up' })).toBe(
+      'Session s1 needs its vendor account topped up; create a new session.',
+    );
     expect(sentence({ kind: 'refusal', message: 'x' })).toBe(
       'Session s1 was refused by the model or provider (content policy); create a new session.',
     );
@@ -71,6 +74,13 @@ describe('noSessionSentence', () => {
       ]),
     ).toBe(
       "No session was created; codex gpt-5 lost its harness's login; claude claude-sonnet-4-5 sent a request its harness rejected as invalid; create a new session.",
+    );
+  });
+
+  it('says an account needs a top-up, not that its login is lost', () => {
+    const error = { kind: 'auth', message: 'x', reason: 'account_needs_top_up' } as const;
+    expect(noSessionSentence([{ harness: 'pi', model: 'm', error }])).toBe(
+      'No session was created; pi m needs its vendor account topped up; create a new session.',
     );
   });
 
