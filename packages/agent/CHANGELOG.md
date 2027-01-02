@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.4](https://github.com/galanov-and-co/gco-devkit/compare/agent-v1.1.3...agent-v1.1.4) (2027-01-02)
+
+
+### Bug Fixes
+
+* correct small defects in the packages, shared workflows and project template ([#2324](https://github.com/galanov-and-co/gco-devkit/issues/2324)) ([5bae57d](https://github.com/galanov-and-co/gco-devkit/commit/5bae57d9f4a42e2787f3ecede6a8fc96443dd6e1))
+
 ## [1.1.3](https://github.com/galanov-and-co/gco-devkit/compare/agent-v1.1.2...agent-v1.1.3) (2026-12-22)
 
 
