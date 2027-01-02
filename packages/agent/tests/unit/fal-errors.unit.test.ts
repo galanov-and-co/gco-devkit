@@ -219,13 +219,33 @@ describe('an account locked until a top-up', () => {
   });
 
   it.each([
-    ['the text seen live', 403, LOCKED, 'account_needs_top_up'],
-    ['the same in words', 403, 'User is locked. Top up your balance.', 'account_needs_top_up'],
-    ['a lock for another reason', 403, 'User is locked. Reason: REVIEW', undefined],
-    ['a bad key', 401, 'Cannot access application "openai/gpt-image-2.5".', undefined],
-    ['the words under a status that is no refusal of the key', 404, LOCKED, undefined],
-  ])('%s', (_, status, text_, reason) => {
-    const error = falError(status, { detail: text_ });
+    { name: 'the text seen live', status: 403, detail: LOCKED, reason: 'account_needs_top_up' },
+    {
+      name: 'the same in words',
+      status: 403,
+      detail: 'User is locked. Top up your balance.',
+      reason: 'account_needs_top_up',
+    },
+    {
+      name: 'a lock for another reason',
+      status: 403,
+      detail: 'User is locked. Reason: REVIEW',
+      reason: undefined,
+    },
+    {
+      name: 'a bad key',
+      status: 401,
+      detail: 'Cannot access application "openai/gpt-image-2.5".',
+      reason: undefined,
+    },
+    {
+      name: 'the words under a status that is no refusal of the key',
+      status: 404,
+      detail: LOCKED,
+      reason: undefined,
+    },
+  ])('$name', ({ status, detail, reason }) => {
+    const error = falError(status, { detail });
     expect(error?.reason).toBe(reason);
     expect(error?.info().reason).toBe(reason);
     expect(error?.kind).toBe(status === 404 ? 'invalid' : 'auth');
