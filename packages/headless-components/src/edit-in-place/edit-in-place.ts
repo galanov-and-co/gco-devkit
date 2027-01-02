@@ -7,11 +7,12 @@ export interface EditInPlaceOptions {
 }
 
 export interface EditInPlace {
-  /** Shows a value that changed elsewhere, or that counts only now. */
+  /** Shows a value that changed elsewhere. */
   set: (value: string) => void;
   /**
    * Ends a further step that `save` asked for with `false`, such as a code from an email. With a value, that one counts now
-   * and is confirmed like any other change. Without, the old one stays. The focus goes back to it either way.
+   * and is confirmed like any other change. Without, the old one stays. The focus goes back to it either way,
+   * unless people are changing it again.
    */
   finish: (value?: string) => void;
 }

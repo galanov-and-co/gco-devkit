@@ -59,10 +59,13 @@ export function attachSuggestions(input: HTMLInputElement, options: SuggestionsO
       }),
     );
     mouse = undefined;
-    if (found.length === 0) {
+    // Without the focus nothing would close it, for example when the browser fills the field in.
+    if (found.length === 0 || !input.matches(':focus')) {
       combobox.stop();
       list.hidePopover();
     } else {
+      // It misses the end of a word that was being composed while the list closed.
+      combobox.isComposing = false;
       combobox.start();
       if (!list.matches(':popover-open')) list.showPopover({ source: input });
     }
@@ -121,12 +124,11 @@ export function attachSuggestions(input: HTMLInputElement, options: SuggestionsO
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
+  list.addEventListener('pointerdown', search.stop);
   // The field keeps the focus.
-  for (const type of ['pointerdown', 'mousedown']) {
-    list.addEventListener(type, (event) => {
-      event.preventDefault();
-    });
-  }
+  list.addEventListener('mousedown', (event) => {
+    event.preventDefault();
+  });
   list.addEventListener('pointermove', ({ pointerType, clientX: x, clientY: y, target }) => {
     if (pointerType !== 'mouse') return;
     // A resting mouse highlights nothing, also when the list opens or scrolls under it.
@@ -134,6 +136,7 @@ export function attachSuggestions(input: HTMLInputElement, options: SuggestionsO
     mouse = { x, y };
     const option = (target as Element).closest('[role=option]');
     if (!moved || !option || option.ariaSelected === 'true') return;
+    search.stop();
     combobox.clearSelection();
     option.ariaSelected = 'true';
     input.setAttribute('aria-activedescendant', option.id);

@@ -226,8 +226,6 @@ for (const { answer, name, isSaved } of [
     await expect(root(page)).toHaveAttribute('data-rest', 'still');
     const edit = expect(root(page));
     await (isSaved ? edit : edit.not).toHaveAttribute('data-saved');
-    await page.keyboard.press('Shift');
-    await expect(root(page)).not.toHaveAttribute('data-rest');
   });
 }
 

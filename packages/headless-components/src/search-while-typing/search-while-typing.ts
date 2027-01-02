@@ -47,7 +47,7 @@ export function searchWhileTyping<T>({
   matches,
   fewest = 3,
 }: SearchWhileTypingOptions<T>): SearchWhileTyping {
-  const known = new Map<string, Answer<T>>();
+  let known = new Map<string, Answer<T>>();
   let pause: ReturnType<typeof setTimeout> | undefined;
   let running: { text: string; request: AbortController } | undefined;
 
@@ -68,6 +68,8 @@ export function searchWhileTyping<T>({
 
   const ask = async (text: string) => {
     const request = new AbortController();
+    // An answer that was asked for before `forget` is not remembered.
+    const answers = known;
     running = { text, request };
     let answer: Answer<T>;
     try {
@@ -80,8 +82,8 @@ export function searchWhileTyping<T>({
     }
     if (request.signal.aborted) return;
     running = undefined;
-    known.set(text, answer);
-    setTimeout(() => known.delete(text), REMEMBERED);
+    answers.set(text, answer);
+    setTimeout(() => answers.delete(text), REMEMBERED);
     onfound(answer.found, text);
   };
 
@@ -113,7 +115,7 @@ export function searchWhileTyping<T>({
     },
     stop,
     forget: () => {
-      known.clear();
+      known = new Map();
     },
   };
 }

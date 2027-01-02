@@ -68,9 +68,9 @@ test('asks the same text again only after a minute, or once told to forget', asy
   await vi.advanceTimersByTimeAsync(1000);
   search.enter('ann');
   expect(asked()).toEqual(['ann', 'ann']);
+  search.forget();
   requests[1]?.answer({ found: ['anna'] });
   await vi.advanceTimersByTimeAsync(0);
-  search.forget();
   search.enter('ann');
   expect(asked()).toEqual(['ann', 'ann', 'ann']);
 });
