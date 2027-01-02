@@ -1,5 +1,12 @@
 # Changelog
 
+## [8.3.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v8.3.0...i18n-cli-v8.3.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* correct small defects in the packages, shared workflows and project template ([#2324](https://github.com/galanov-and-co/gco-devkit/issues/2324)) ([5bae57d](https://github.com/galanov-and-co/gco-devkit/commit/5bae57d9f4a42e2787f3ecede6a8fc96443dd6e1))
+
 ## [8.3.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v8.2.0...i18n-cli-v8.3.0) (2027-01-01)
 
 
